@@ -1,0 +1,52 @@
+{
+  "step": 1,
+  "name": "baseline_and_housekeeping",
+  "status": "in_progress",
+  "inspection_commit": "008558bbd706a601aaeead5eb83a8b50b2426996",
+  "changes": [
+    {
+      "path": "src/quantedge/data/render_price_quality_report.py",
+      "status": "committed",
+      "commit": "f1631d57549c7b463915a530bffbc93f0bf3ac21"
+    },
+    {
+      "path": "tests/test_price_quality_report.py",
+      "status": "committed",
+      "commit": "26e0702de331887c59b5410c1729195a380f2520"
+    },
+    {
+      "path": "src/quantedge/pipeline/run_daily_pipeline.py",
+      "status": "committed",
+      "commit": "8d2849648a42fa7dad676f3336370de3bfc60786"
+    },
+    {
+      "path": "docs/research/target-definition.md",
+      "status": "planned",
+      "note": "Target conventions cross-checked against README, settings, feature and label implementation."
+    },
+    {
+      "path": "docs/research/gate-registry.yaml",
+      "status": "planned",
+      "note": "Existing true flags explicitly treated as provisional pending validation and artifact review."
+    }
+  ],
+  "tests_added": [
+    "tests/test_price_quality_report.py"
+  ],
+  "tests_executed": [],
+  "gate_status": {
+    "holdout_isolation_verified": "provisional_unverified",
+    "price_reconciliation_verified": "provisional_unverified",
+    "price_acceptance_rule_verified": "blocked",
+    "row_window_quarantine_verified": "blocked"
+  },
+  "main_ci": "not_yet_verified",
+  "open_risks": [
+    "No GitHub Actions run result is available through the current GitHub integration for the latest direct-to-main commits.",
+    "Python and dependencies are not yet pinned with a committed reproducible lock.",
+    "Sandboxed daily and monthly workflow entry-point tests are not yet implemented.",
+    "Whole-ticker quarantine remains in both daily scoring and monthly retraining.",
+    "Official NSE primary-source acquisition remains incomplete."
+  ],
+  "next": "Commit target specification and gate registry, then complete dependency pinning and isolated workflow tests; verify GitHub Actions before closing Step 1."
+}
