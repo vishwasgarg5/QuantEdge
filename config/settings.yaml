@@ -71,7 +71,7 @@ validation:
 # These flags are not inferred from CI green status.
 research_gates:
   holdout_isolation_verified: true
-  price_reconciliation_verified: false
+  price_reconciliation_verified: true
   price_acceptance_rule_verified: false
   row_window_quarantine_verified: false
 
