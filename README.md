@@ -28,3 +28,8 @@ pytest -q
 ```
 
 All modelling, trading-cost, retraining, liquidity, selection and automation settings belong in `config/settings.yaml`.
+
+
+## Universe and liquidity (Milestone 2)
+
+The current Nifty 500 EQ constituent list is saved as a dated monthly snapshot with a last-known snapshot fallback. This is a prospective monthly universe, not a reconstruction of historical index membership; historical backtests must disclose survivorship bias. Large/mid/small categories are assigned separately for each date from trailing 60-session average traded value ranks, not today's market capitalization. Liquidity checks produce an exclusion audit and never delete source securities.
