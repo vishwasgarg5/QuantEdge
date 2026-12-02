@@ -422,6 +422,136 @@
       "ticker": "JBMA.NS"
     },
     {
+      "date": "2005-07-27",
+      "return_pct": 100.0,
+      "ticker": "JINDALSAW.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -48.85,
+      "ticker": "JINDALSAW.NS"
+    },
+    {
+      "date": "2015-11-18",
+      "return_pct": -60.87,
+      "ticker": "JSL.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 100.0,
+      "ticker": "KAJARIACER.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -50.94,
+      "ticker": "KAJARIACER.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 608.41,
+      "ticker": "KARURVYSYA.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -86.08,
+      "ticker": "KARURVYSYA.NS"
+    },
+    {
+      "date": "2006-02-06",
+      "return_pct": -66.94,
+      "ticker": "KEC.NS"
+    },
+    {
+      "date": "2006-03-09",
+      "return_pct": 295.36,
+      "ticker": "KEC.NS"
+    },
+    {
+      "date": "2007-10-24",
+      "return_pct": -51.57,
+      "ticker": "KIRLOSENG.NS"
+    },
+    {
+      "date": "2009-05-24",
+      "return_pct": -55.78,
+      "ticker": "KIRLOSENG.NS"
+    },
+    {
+      "date": "2009-05-25",
+      "return_pct": 135.38,
+      "ticker": "KIRLOSENG.NS"
+    },
+    {
+      "date": "2009-06-25",
+      "return_pct": -60.98,
+      "ticker": "KIRLOSENG.NS"
+    },
+    {
+      "date": "2009-06-28",
+      "return_pct": 164.77,
+      "ticker": "KIRLOSENG.NS"
+    },
+    {
+      "date": "2009-07-02",
+      "return_pct": -60.89,
+      "ticker": "KIRLOSENG.NS"
+    },
+    {
+      "date": "2009-07-05",
+      "return_pct": 150.46,
+      "ticker": "KIRLOSENG.NS"
+    },
+    {
+      "date": "2010-06-23",
+      "return_pct": 146.13,
+      "ticker": "KIRLOSENG.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 379.42,
+      "ticker": "KOTAKBANK.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -79.33,
+      "ticker": "KOTAKBANK.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 1900.0,
+      "ticker": "KPIL.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -94.97,
+      "ticker": "KPIL.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 400.0,
+      "ticker": "KSB.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -79.93,
+      "ticker": "KSB.NS"
+    },
+    {
+      "date": "2006-09-26",
+      "return_pct": -50.57,
+      "ticker": "LT.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 101.41,
+      "ticker": "M&M.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -48.3,
+      "ticker": "M&M.NS"
+    },
+    {
       "date": "2008-04-21",
       "return_pct": 46.2,
       "ticker": "^INDIAVIX"
@@ -470,8 +600,8 @@
     "Ticker": 0,
     "Volume": 0
   },
-  "row_count": 936703,
+  "row_count": 1117422,
   "stale_tickers": [],
-  "tickers": 253,
-  "zero_volume_days": 13039
+  "tickers": 303,
+  "zero_volume_days": 13568
 }
