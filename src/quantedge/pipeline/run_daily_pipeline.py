@@ -11,6 +11,7 @@ from quantedge.data.download_daily_prices import update_tickers
 from quantedge.data.load_price_partitions import load_price_partitions
 from quantedge.data.clean_price_data import clean_price_data
 from quantedge.data.build_data_quality_report import build_data_quality_report
+from quantedge.data.render_price_quality_report import render_price_quality_report
 from quantedge.universe.fetch_nifty500_universe import fetch_nifty500_universe
 from quantedge.universe.classify_market_size import classify_market_size
 from quantedge.universe.build_liquidity_history import build_liquidity_history
@@ -64,14 +65,7 @@ def run_daily_pipeline(settings_path="config/settings.yaml") -> dict:
     flagged_moves=audited_prices.loc[audited_prices["price_quality_flag"]].copy()
     flagged_moves.to_csv(reports/f"price_quality_flags_{today:%Y%m%d}.csv",index=False)
     price_report=reports/f"price_quality_{today:%Y%m%d}.md"
-    price_report.write_text(
-        "# Price quality audit\\n\\n"
-        f"- Rows audited: {price_quality['rows_audited']}\\n"
-        f"- Extreme moves: {price_quality['extreme_moves']}\\n"
-        f"- Corporate-action matched: {price_quality['corporate_action_matched_moves']}\\n"
-        f"- Unexplained moves: {price_quality['unexplained_moves']}\\n"
-        f"- Quarantined tickers: {', '.join(price_quality['quarantined_tickers']) or 'None'}\\n",
-        encoding="utf-8")
+    price_report.write_text(render_price_quality_report(price_quality), encoding="utf-8")
     nifty=prices.loc[prices.Ticker.eq("^NSEI")]
     if nifty.empty: raise RuntimeError("Nifty index history is missing; cannot establish NSE trading calendar")
     calendar=pd.DatetimeIndex(pd.to_datetime(nifty.Date).dropna().sort_values().unique())
