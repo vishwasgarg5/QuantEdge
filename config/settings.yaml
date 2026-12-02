@@ -54,10 +54,10 @@ selection:
   ranking_output_n: 30
 
 liquidity:
-  min_average_traded_value_20d_inr: 0
-  min_price_inr: 0
+  min_average_traded_value_20d_inr: 50000000
+  min_price_inr: 30
   min_history_days: 250
-  max_zero_volume_share: 0.20
+  max_zero_volume_share: 0.03
 
 validation:
   walk_forward_gap_days: 10
