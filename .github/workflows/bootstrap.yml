@@ -44,7 +44,7 @@ jobs:
               'assert result["status"] == "updated", result.get("error", result)',
           )
 
-for name, content in files.items():
+          for name, content in files.items():
               path = Path(name)
               path.parent.mkdir(parents=True, exist_ok=True)
               path.write_text(content, encoding="utf-8")
