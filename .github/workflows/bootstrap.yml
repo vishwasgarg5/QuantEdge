@@ -1,6 +1,7 @@
 name: QuantEdge bootstrap and CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -15,7 +16,7 @@ concurrency:
 
 jobs:
   initialize-and-test:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -48,6 +49,235 @@ jobs:
               'assert result["status"] == "updated", result.get("error", result)',
           )
 
+
+          files.update({
+          "src/quantedge/universe/__init__.py": '"""Point-in-time universe and liquidity utilities."""\n',
+          "src/quantedge/universe/fetch_nifty500_universe.py": """\\"\\"\\"Fetch and snapshot the latest Nifty 500 EQ constituents.\\"\\"\\" 
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+import pandas as pd
+
+
+DEFAULT_URL = "https://www.niftyindices.com/Index_Constituent/ind_nifty500list.csv"
+
+
+def fetch_nifty500_universe(
+    snapshot_root: str | Path,
+    fallback_path: str | Path,
+    as_of: date | None = None,
+    source_url: str = DEFAULT_URL,
+    timeout: int = 30,
+    reader=urlopen,
+) -> tuple[pd.DataFrame, dict[str, object]]:
+    """Fetch official constituents; on source failure reuse the latest saved snapshot."""
+    as_of = as_of or date.today()
+    root, fallback = Path(snapshot_root), Path(fallback_path)
+    request = Request(source_url, headers={"User-Agent": "Mozilla/5.0 QuantEdge research"})
+    source_status = "official"
+    try:
+        with reader(request, timeout=timeout) as response:
+            from io import BytesIO
+            frame = pd.read_csv(BytesIO(response.read()))
+        required = {"Symbol", "Series"}
+        if not required.issubset(frame.columns):
+            raise ValueError(f"Unexpected constituent columns: {list(frame.columns)}")
+        frame = frame.loc[frame["Series"].astype(str).str.upper().eq("EQ")].copy()
+        frame["Symbol"] = frame["Symbol"].astype(str).str.strip().str.upper()
+        frame = frame[frame["Symbol"].str.fullmatch(r"[A-Z0-9&-]+", na=False)]
+        frame["Ticker"] = frame["Symbol"] + ".NS"
+        frame = frame.drop_duplicates("Symbol").sort_values("Symbol").reset_index(drop=True)
+        if frame.empty:
+            raise ValueError("Official source returned no EQ constituents")
+        fallback.parent.mkdir(parents=True, exist_ok=True)
+        frame.to_csv(fallback, index=False)
+    except Exception as exc:
+        candidates = sorted(root.glob("*.csv")) if root.exists() else []
+        source = candidates[-1] if candidates else fallback
+        if not source.exists():
+            raise RuntimeError("Nifty 500 source failed and no saved fallback exists") from exc
+        frame = pd.read_csv(source)
+        if "Ticker" not in frame and "Symbol" in frame:
+            frame["Ticker"] = frame["Symbol"].astype(str).str.upper() + ".NS"
+        if "Series" in frame:
+            frame = frame.loc[frame["Series"].astype(str).str.upper().eq("EQ")]
+        source_status = "fallback"
+    root.mkdir(parents=True, exist_ok=True)
+    snapshot = root / f"nifty500_{as_of:%Y_%m}.csv"
+    frame.to_csv(snapshot, index=False)
+    return frame.reset_index(drop=True), {
+        "status": source_status, "snapshot": str(snapshot),
+        "constituents": int(len(frame)), "as_of": as_of.isoformat(),
+    }
+""",
+          "src/quantedge/universe/classify_market_size.py": """\\"\\"\\"Classify size from trailing 60-session traded-value ranks, never market cap.\\"\\"\\" 
+from __future__ import annotations
+
+import pandas as pd
+
+
+def classify_market_size(prices: pd.DataFrame, window: int = 60,
+                         large_rank_max: int = 100, mid_rank_max: int = 250) -> pd.DataFrame:
+    """Calculate as-of-date average traded value and rank only available observations."""
+    required = {"Date", "Ticker", "Close", "Volume"}
+    missing = required.difference(prices.columns)
+    if missing:
+        raise ValueError(f"Missing required columns: {sorted(missing)}")
+    frame = prices.copy()
+    frame["Date"] = pd.to_datetime(frame["Date"]).dt.normalize()
+    frame = frame.sort_values(["Ticker", "Date"], kind="stable")
+    traded = pd.to_numeric(frame["Close"], errors="coerce") * pd.to_numeric(frame["Volume"], errors="coerce")
+    frame["traded_value"] = traded.where(traded.gt(0))
+    frame["avg_traded_value_60d"] = frame.groupby("Ticker", sort=False)["traded_value"].transform(
+        lambda values: values.rolling(window, min_periods=window).mean()
+    )
+    frame["size_rank"] = frame.groupby("Date")["avg_traded_value_60d"].rank(
+        method="first", ascending=False
+    )
+    frame["size_category"] = pd.NA
+    eligible = frame["size_rank"].notna()
+    frame.loc[eligible & frame["size_rank"].le(large_rank_max), "size_category"] = "large"
+    frame.loc[eligible & frame["size_rank"].gt(large_rank_max)
+              & frame["size_rank"].le(mid_rank_max), "size_category"] = "mid"
+    frame.loc[eligible & frame["size_rank"].gt(mid_rank_max), "size_category"] = "small"
+    return frame
+""",
+          "src/quantedge/universe/filter_liquid_universe.py": """\\"\\"\\"Apply configurable point-in-time liquidity and history eligibility checks.\\"\\"\\" 
+from __future__ import annotations
+
+import pandas as pd
+
+
+def filter_liquid_universe(prices: pd.DataFrame, as_of: str | pd.Timestamp,
+                           min_average_traded_value_20d_inr: float = 0,
+                           min_price_inr: float = 0, min_history_days: int = 250,
+                           max_zero_volume_share: float = 0.20) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Return eligible latest rows and a reasoned audit for every observed ticker."""
+    frame = prices.copy()
+    frame["Date"] = pd.to_datetime(frame["Date"]).dt.normalize()
+    cutoff = pd.Timestamp(as_of).normalize()
+    frame = frame.loc[frame["Date"].le(cutoff)].sort_values(["Ticker", "Date"])
+    eligible_rows, audit_rows = [], []
+    for ticker, group in frame.groupby("Ticker", sort=True):
+        recent = group.tail(20)
+        close = pd.to_numeric(group["Close"], errors="coerce")
+        volume = pd.to_numeric(group["Volume"], errors="coerce")
+        traded = close * volume
+        avg_value = float(traded.tail(20).mean()) if len(recent) else float("nan")
+        latest = group.iloc[-1] if len(group) else None
+        latest_price = float(latest["Close"]) if latest is not None and pd.notna(latest["Close"]) else float("nan")
+        zero_share = float(volume.tail(20).le(0).mean()) if len(recent) else 1.0
+        reasons = []
+        if len(group) < min_history_days:
+            reasons.append("insufficient_history")
+        if not pd.notna(avg_value) or avg_value < min_average_traded_value_20d_inr:
+            reasons.append("low_average_traded_value")
+        if not pd.notna(latest_price) or latest_price < min_price_inr:
+            reasons.append("price_below_minimum")
+        if zero_share > max_zero_volume_share:
+            reasons.append("excess_zero_volume")
+        audit_rows.append({
+            "Ticker": ticker, "as_of": cutoff, "history_rows": len(group),
+            "average_traded_value_20d_inr": avg_value, "latest_price_inr": latest_price,
+            "zero_volume_share_20d": zero_share, "eligible": not reasons,
+            "exclusion_reasons": ";".join(reasons),
+        })
+        if not reasons:
+            eligible_rows.append(latest.to_dict())
+    return pd.DataFrame(eligible_rows), pd.DataFrame(audit_rows)
+""",
+          "tests/test_fetch_nifty500_universe.py": """from io import BytesIO
+from pathlib import Path
+
+import pandas as pd
+
+from quantedge.universe.fetch_nifty500_universe import fetch_nifty500_universe
+
+
+class Response:
+    def __init__(self, payload):
+        self.payload = payload
+    def __enter__(self):
+        return self
+    def __exit__(self, *args):
+        return False
+    def read(self):
+        return self.payload
+
+
+def test_fetch_filters_eq_normalizes_symbols_and_snapshots(tmp_path):
+    csv = b"Company,Symbol,Series\\nA,AAA,EQ\\nB,BBB,BE\\n"
+    frame, report = fetch_nifty500_universe(
+        tmp_path / "snapshots", tmp_path / "latest.csv",
+        as_of=pd.Timestamp("2025-01-15").date(),
+        reader=lambda *args, **kwargs: Response(csv),
+    )
+    assert frame["Ticker"].tolist() == ["AAA.NS"]
+    assert report["status"] == "official"
+    assert Path(report["snapshot"]).exists()
+
+
+def test_fetch_falls_back_to_latest_snapshot(tmp_path):
+    root = tmp_path / "snapshots"
+    root.mkdir()
+    pd.DataFrame({"Symbol": ["OLD"], "Series": ["EQ"], "Ticker": ["OLD.NS"]}).to_csv(
+        root / "nifty500_2024_12.csv", index=False
+    )
+    frame, report = fetch_nifty500_universe(
+        root, tmp_path / "missing.csv", as_of=pd.Timestamp("2025-01-15").date(),
+        reader=lambda *args, **kwargs: (_ for _ in ()).throw(OSError("offline")),
+    )
+    assert frame["Ticker"].tolist() == ["OLD.NS"]
+    assert report["status"] == "fallback"
+""",
+          "tests/test_classify_market_size.py": """import pandas as pd
+
+from quantedge.universe.classify_market_size import classify_market_size
+
+
+def test_size_categories_use_only_trailing_traded_value():
+    dates = pd.bdate_range("2024-01-01", periods=61)
+    rows = []
+    for ticker, close, volume in [("BIG", 100, 1000), ("MID", 50, 100), ("SML", 10, 10)]:
+        for day in dates:
+            rows.append({"Date": day, "Ticker": ticker, "Close": close, "Volume": volume})
+    result = classify_market_size(pd.DataFrame(rows), window=60)
+    final = result[result["Date"].eq(dates[-1])].set_index("Ticker")
+    assert final.loc["BIG", "size_category"] == "large"
+    assert final.loc["MID", "size_category"] == "mid"
+    assert final.loc["SML", "size_category"] == "small"
+    assert result.loc[result["Date"].eq(dates[0]), "size_category"].isna().all()
+""",
+          "tests/test_filter_liquid_universe.py": """import pandas as pd
+
+from quantedge.universe.filter_liquid_universe import filter_liquid_universe
+
+
+def test_liquidity_filter_returns_reasons_without_deleting_symbols():
+    dates = pd.bdate_range("2024-01-01", periods=260)
+    rows = []
+    for ticker, close, volume in [("GOOD.NS", 100, 10000), ("ILLIQ.NS", 5, 0)]:
+        for day in dates:
+            rows.append({"Date": day, "Ticker": ticker, "Close": close, "Volume": volume})
+    eligible, audit = filter_liquid_universe(
+        pd.DataFrame(rows), dates[-1], min_average_traded_value_20d_inr=100000,
+        min_price_inr=10, min_history_days=250, max_zero_volume_share=0.2,
+    )
+    assert eligible["Ticker"].tolist() == ["GOOD.NS"]
+    assert set(audit["Ticker"]) == {"GOOD.NS", "ILLIQ.NS"}
+    assert not audit.set_index("Ticker").loc["ILLIQ.NS", "eligible"]
+""",
+          })
+          files["README.md"] += """
+          
+          ## Universe and liquidity (Milestone 2)
+          
+          The current Nifty 500 EQ constituent list is saved as a dated monthly snapshot with a last-known snapshot fallback. This is a prospective monthly universe, not a reconstruction of historical index membership; historical backtests must disclose survivorship bias. Large/mid/small categories are assigned separately for each date from trailing 60-session average traded value ranks, not today's market capitalization. Liquidity checks produce an exclusion audit and never delete source securities.
+          """
+          
           for name, content in files.items():
               path = Path(name)
               path.parent.mkdir(parents=True, exist_ok=True)
