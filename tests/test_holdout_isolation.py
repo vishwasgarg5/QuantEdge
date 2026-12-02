@@ -150,7 +150,7 @@ def test_research_gate_flags_are_separate_from_validation_settings():
     }
     assert config["research_gates"] == {
         "holdout_isolation_verified": True,
-        "price_reconciliation_verified": False,
+        "price_reconciliation_verified": True,
         "price_acceptance_rule_verified": False,
         "row_window_quarantine_verified": False,
     }
