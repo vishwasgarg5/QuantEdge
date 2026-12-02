@@ -94,3 +94,32 @@ def test_exact_window_boundaries_are_inclusive():
     sessions = {"ABC.NS": pd.DatetimeIndex(dates)}
     excluded = quarantine_exclusion_mask(candidates, sessions, table, 1, 0)
     assert excluded.tolist() == [True, True, False]
+
+
+def test_training_candidate_without_complete_forward_label_is_excluded():
+    dates, prices, bad = fixture()
+    table = build_quarantine_table(prices, bad, window_sessions=0)
+    candidates = pd.DataFrame({"Date": [dates[-1]], "Ticker": ["ABC.NS"]})
+    sessions = {"ABC.NS": pd.DatetimeIndex(dates)}
+    excluded = quarantine_exclusion_mask(candidates, sessions, table, 5, 10, mode="training")
+    assert excluded.iloc[0]
+
+
+def test_label_window_ending_before_bad_row_is_not_excluded():
+    dates, prices, bad = fixture()
+    table = build_quarantine_table(prices, bad, window_sessions=0)
+    # t=29; label dates are t+1 through t+11 (30..40), so it touches d=40.
+    candidates = pd.DataFrame({"Date": [dates[28]], "Ticker": ["ABC.NS"]})
+    sessions = {"ABC.NS": pd.DatetimeIndex(dates)}
+    excluded = quarantine_exclusion_mask(candidates, sessions, table, 5, 10, mode="training")
+    assert excluded.iloc[0]
+
+
+def test_label_window_ending_day_before_bad_row_survives():
+    dates, prices, bad = fixture()
+    table = build_quarantine_table(prices, bad, window_sessions=0)
+    # t=28; label dates are 29..39, ending immediately before bad date 40.
+    candidates = pd.DataFrame({"Date": [dates[27]], "Ticker": ["ABC.NS"]})
+    sessions = {"ABC.NS": pd.DatetimeIndex(dates)}
+    excluded = quarantine_exclusion_mask(candidates, sessions, table, 5, 10, mode="training")
+    assert not excluded.iloc[0]
