@@ -22,8 +22,8 @@ def build_forward_labels(prices: pd.DataFrame, settings: dict,
         group = group.copy()
         entry_open = pd.to_numeric(group["Open"], errors="coerce").shift(-1)
         exit_close = pd.to_numeric(group["Close"], errors="coerce").shift(-(horizon + 1))
-        entry_filled = group["is_filled"].shift(-1).fillna(True).astype(bool)
-        exit_filled = group["is_filled"].shift(-(horizon + 1)).fillna(True).astype(bool)
+        entry_filled = group["is_filled"].shift(-1, fill_value=True).astype(bool)
+        exit_filled = group["is_filled"].shift(-(horizon + 1), fill_value=True).astype(bool)
         valid = (~group["is_filled"] & ~entry_filled & ~exit_filled
                  & entry_open.gt(0) & exit_close.gt(0))
         group["entry_date"] = group["Date"].shift(-1)

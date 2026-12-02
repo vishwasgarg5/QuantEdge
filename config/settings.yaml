@@ -40,6 +40,7 @@ features:
   volume_average_window: 20
   high_52w_window: 252
   fundamentals_enabled: false
+  model_feature_columns: [return_1d, return_5d, return_10d, return_20d, return_60d, distance_ma_20d, distance_ma_50d, rsi_14, macd_histogram, volatility_20d, volume_vs_20d_avg, distance_52w_high, relative_return_to_nifty_1d]
 
 labels:
   horizon_trading_days: 10
@@ -61,7 +62,6 @@ validation:
   walk_forward_gap_days: 10
   n_splits: 5
   min_train_days: 756
-  baseline_features: [return_1d, return_5d, return_10d, return_20d, return_60d, distance_ma_20d, distance_ma_50d, rsi_14, macd_histogram, volatility_20d, volume_vs_20d_avg, distance_52w_high, relative_return_to_nifty_1d]
   holdout_years: 3
   bootstrap_samples: 1000
   random_seed: 42

@@ -43,3 +43,8 @@ Technical features are calculated using only data available by each NSE close. C
 ## Validation and baselines (Milestone 4)
 
 Expanding walk-forward folds split by calendar date, never by row. The embargo is at least the configured gap and at least the forward-label maturity interval (horizon + one session), so training outcomes cannot reach into validation. Four baselines are implemented: 20-session momentum, low 20-session volatility, seeded random selection and a logistic-regression pipeline whose median imputation and scaling are fitted on training rows only. Ranking reports include daily precision@5, base rates, forward returns, severe-loss share, Spearman rank correlation, and probability metrics when probabilities exist.
+
+
+## Model training and calibration (Milestone 5)
+
+The primary model is a shallow, regularized CPU LightGBM classifier. Hyperparameter candidates are sampled reproducibly from the single config file and evaluated only on expanding walk-forward folds. A candidate is marked promotion-eligible only when it wins on at least two folds; otherwise review is required. Probability calibration supports isotonic and Platt methods and is fitted only on out-of-fold predictions. The final three-year holdout is split once by date with a label-maturity embargo and must not be used for tuning. No model edge or holdout result is claimed until real historical data has been ingested and evaluated.
