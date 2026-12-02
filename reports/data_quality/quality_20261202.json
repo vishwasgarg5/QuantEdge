@@ -1,0 +1,112 @@
+{
+  "as_of": "2026-12-02",
+  "large_moves_over_40pct": [
+    {
+      "date": "2010-01-07",
+      "return_pct": 188.11,
+      "ticker": "ABBOTINDIA.NS"
+    },
+    {
+      "date": "2019-10-10",
+      "return_pct": -55.36,
+      "ticker": "ABREL.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 83.52,
+      "ticker": "ADANIENT.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -46.63,
+      "ticker": "ADANIENT.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 50.0,
+      "ticker": "AJANTPHARM.NS"
+    },
+    {
+      "date": "2006-12-17",
+      "return_pct": -80.35,
+      "ticker": "ANANTRAJ.NS"
+    },
+    {
+      "date": "2006-12-17",
+      "return_pct": -79.61,
+      "ticker": "ARE&M.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": -53.93,
+      "ticker": "ASAHIINDIA.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": 112.21,
+      "ticker": "ASAHIINDIA.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 100.0,
+      "ticker": "ASHOKLEY.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -47.6,
+      "ticker": "ASHOKLEY.NS"
+    },
+    {
+      "date": "2008-04-21",
+      "return_pct": 46.2,
+      "ticker": "^INDIAVIX"
+    },
+    {
+      "date": "2008-07-14",
+      "return_pct": 57.95,
+      "ticker": "^INDIAVIX"
+    },
+    {
+      "date": "2008-10-26",
+      "return_pct": 48.35,
+      "ticker": "^INDIAVIX"
+    },
+    {
+      "date": "2009-06-16",
+      "return_pct": 48.84,
+      "ticker": "^INDIAVIX"
+    },
+    {
+      "date": "2015-08-23",
+      "return_pct": 64.41,
+      "ticker": "^INDIAVIX"
+    },
+    {
+      "date": "2024-08-04",
+      "return_pct": 42.25,
+      "ticker": "^INDIAVIX"
+    },
+    {
+      "date": "2025-04-06",
+      "return_pct": 65.63,
+      "ticker": "^INDIAVIX"
+    }
+  ],
+  "missing_values": {
+    "Adj Close": 0,
+    "Adjustment Factor": 0,
+    "Close": 0,
+    "Date": 0,
+    "Dividends": 0,
+    "High": 0,
+    "Low": 0,
+    "Open": 0,
+    "Stock Splits": 0,
+    "Ticker": 0,
+    "Volume": 0
+  },
+  "row_count": 176650,
+  "stale_tickers": [],
+  "tickers": 53,
+  "zero_volume_days": 7495
+}

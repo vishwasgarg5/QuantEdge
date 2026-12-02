@@ -1,0 +1,6 @@
+{
+  "input_rows": 176650,
+  "output_rows": 249736,
+  "filled_price_rows": 1125,
+  "invalid_ohlc_rows": 11
+}
