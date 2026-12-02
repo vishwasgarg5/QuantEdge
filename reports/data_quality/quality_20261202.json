@@ -57,6 +57,141 @@
       "ticker": "ASHOKLEY.NS"
     },
     {
+      "date": "2008-05-25",
+      "return_pct": -42.43,
+      "ticker": "BAJAJ-AUTO.NS"
+    },
+    {
+      "date": "2008-03-13",
+      "return_pct": -63.79,
+      "ticker": "BAJAJFINSV.NS"
+    },
+    {
+      "date": "2008-05-25",
+      "return_pct": -92.65,
+      "ticker": "BAJAJFINSV.NS"
+    },
+    {
+      "date": "2008-03-13",
+      "return_pct": -63.79,
+      "ticker": "BAJAJHLDNG.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 10849.31,
+      "ticker": "BAJFINANCE.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -99.09,
+      "ticker": "BAJFINANCE.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 3200.0,
+      "ticker": "BEL.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -97.06,
+      "ticker": "BEL.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 137.48,
+      "ticker": "BEML.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -57.69,
+      "ticker": "BEML.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 67.04,
+      "ticker": "BERGEPAINT.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -41.11,
+      "ticker": "BERGEPAINT.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 100.0,
+      "ticker": "BHARATFORG.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -52.13,
+      "ticker": "BHARATFORG.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 50.0,
+      "ticker": "BHEL.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 500.0,
+      "ticker": "BIOCON.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -83.12,
+      "ticker": "BIOCON.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 100.0,
+      "ticker": "BLUESTARCO.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -50.1,
+      "ticker": "BLUESTARCO.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 500.0,
+      "ticker": "BPCL.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -83.05,
+      "ticker": "BPCL.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 414.06,
+      "ticker": "CANBK.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -79.72,
+      "ticker": "CANBK.NS"
+    },
+    {
+      "date": "2007-08-13",
+      "return_pct": -49.84,
+      "ticker": "CASTROLIND.NS"
+    },
+    {
+      "date": "2017-07-02",
+      "return_pct": -49.92,
+      "ticker": "CDSL.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 1013.9,
+      "ticker": "CESC.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -91.27,
+      "ticker": "CESC.NS"
+    },
+    {
       "date": "2008-04-21",
       "return_pct": 46.2,
       "ticker": "^INDIAVIX"
@@ -105,8 +240,8 @@
     "Ticker": 0,
     "Volume": 0
   },
-  "row_count": 176650,
+  "row_count": 383784,
   "stale_tickers": [],
-  "tickers": 53,
-  "zero_volume_days": 7495
+  "tickers": 103,
+  "zero_volume_days": 8761
 }
