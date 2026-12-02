@@ -1,0 +1,26 @@
+name: QuantEdge commit author policy
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  author-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Enforce split source and generated-output authorship
+        run: python scripts/check_commit_author_policy.py
+        env:
+          QUANTEDGE_ALLOWED_SOURCE_AUTHOR: "Vishwas Garg"

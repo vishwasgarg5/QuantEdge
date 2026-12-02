@@ -28,6 +28,11 @@ universe:
   large_cap_rank_max: 100
   mid_cap_rank_max: 250
 
+quarantine:
+  window_sessions: 20
+  escalation_max_windows: 3
+  escalation_max_share: 0.25
+
 cleaning:
   max_forward_fill_trading_days: 3
   suspicious_move_pct: 40.0

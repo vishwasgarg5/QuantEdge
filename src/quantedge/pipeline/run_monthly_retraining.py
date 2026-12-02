@@ -11,6 +11,10 @@ import pandas as pd
 from quantedge.config import load_settings
 from quantedge.data.load_price_partitions import load_price_partitions
 from quantedge.data.clean_price_data import clean_price_data
+from quantedge.data.diagnose_price_jumps import diagnose_price_jumps
+from quantedge.data.row_window_quarantine import (
+    build_quarantine_table, write_quarantine_table, quarantine_exclusion_mask,
+)
 from quantedge.universe.classify_market_size import classify_market_size
 from quantedge.universe.build_liquidity_history import build_liquidity_history
 from quantedge.features.build_features import build_features
@@ -86,6 +90,26 @@ def write_json_atomic(path: str | Path, payload: dict) -> None:
         if temp_path is not None:
             temp_path.unlink(missing_ok=True)
 
+def apply_training_quarantine(
+    data: pd.DataFrame,
+    sessions_by_ticker: dict[str, pd.DatetimeIndex],
+    quarantine: pd.DataFrame,
+    feature_lookback_sessions: int,
+    label_horizon_sessions: int,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Remove training rows contaminated by bad feature or forward-label windows."""
+    excluded_mask = quarantine_exclusion_mask(
+        data, sessions_by_ticker, quarantine,
+        feature_lookback_sessions=feature_lookback_sessions,
+        label_horizon_sessions=label_horizon_sessions,
+        mode="training",
+    )
+    excluded = data.loc[excluded_mask, ["Date", "Ticker"]].copy()
+    if not excluded.empty:
+        excluded["reason"] = "feature_or_label_window_intersects_price_quarantine"
+    return data.loc[~excluded_mask].copy(), excluded.reset_index(drop=True)
+
+
 def run_monthly_retraining(settings_path="config/settings.yaml", mode="evaluation"):
     if mode not in {"evaluation", "post-holdout"}:
         raise ValueError("mode must be 'evaluation' or 'post-holdout'")
@@ -100,12 +124,20 @@ def run_monthly_retraining(settings_path="config/settings.yaml", mode="evaluatio
     locked_manifest=json.loads(manifest_path.read_text()) if manifest_path.exists() else None
     settings=load_settings(settings_path); prices=load_price_partitions(settings["data"]["price_root"])
     if prices.empty: raise RuntimeError("No price history available for monthly training")
-    from quantedge.data.audit_price_quality import audit_price_quality
-    _,price_quality=audit_price_quality(prices,float(settings["cleaning"]["suspicious_move_pct"]))
-    quarantined=set(price_quality["quarantined_tickers"])
-    if quarantined:
-        prices=prices.loc[~prices.Ticker.astype(str).isin(quarantined)].copy()
-    if prices.empty: raise RuntimeError("Price-quality quarantine removed every ticker; monthly training is blocked")
+    threshold = float(settings["cleaning"]["suspicious_move_pct"])
+    diagnostics = diagnose_price_jumps(prices, suspicious_move_pct=threshold)
+    unexplained = diagnostics.loc[diagnostics["classification"].eq("truly-unexplained")].copy()
+    quarantine_cfg = settings.get("quarantine", {})
+    quarantine = build_quarantine_table(
+        prices, unexplained,
+        window_sessions=int(quarantine_cfg.get("window_sessions", 20)),
+        escalation_max_windows=int(quarantine_cfg.get("escalation_max_windows", 3)),
+        escalation_max_share=float(quarantine_cfg.get("escalation_max_share", 0.25)),
+    )
+    quarantine_report = Path("reports/data_quality")
+    quarantine_report.mkdir(parents=True, exist_ok=True)
+    write_quarantine_table(quarantine, quarantine_report / "price_quarantine.csv")
+    if prices.empty: raise RuntimeError("No price history available for monthly training")
     if mode == "evaluation" and locked_manifest is not None:
         all_dates=pd.DatetimeIndex(pd.to_datetime(prices.Date).dropna().dt.normalize().unique()).sort_values()
         hold_end=pd.Timestamp(locked_manifest["holdout_end"]).normalize()
@@ -132,6 +164,29 @@ def run_monthly_retraining(settings_path="config/settings.yaml", mode="evaluatio
     labels=build_forward_labels(stocks,settings)
     data=features.merge(labels[["Date","Ticker","fwd_ret","label","exit_date"]],on=["Date","Ticker"],how="inner",validate="one_to_one")
     data["Date"]=pd.to_datetime(data.Date).dt.normalize()
+    sessions_by_ticker = {
+        str(ticker): pd.DatetimeIndex(
+            pd.to_datetime(group["Date"]).dropna().dt.normalize().sort_values().unique()
+        )
+        for ticker, group in cleaned.groupby("Ticker", sort=False)
+    }
+    feature_lookback = max(
+        [int(x) for x in settings["features"].get("moving_average_windows", [])]
+        + [int(settings["features"].get("high_52w_window", 1))]
+        + [int(settings["features"].get("volatility_window", 1))]
+    )
+    data, quarantine_exclusions = apply_training_quarantine(
+        data, sessions_by_ticker, quarantine,
+        feature_lookback_sessions=feature_lookback,
+        label_horizon_sessions=int(settings["labels"]["horizon_trading_days"]),
+    )
+    quality_dir = Path("reports/data_quality")
+    quality_dir.mkdir(parents=True, exist_ok=True)
+    quarantine_exclusions.to_csv(
+        quality_dir / f"training_quarantine_exclusions_{date.today():%Y%m%d}.csv", index=False
+    )
+    if data.empty:
+        raise RuntimeError("Price-quality quarantine removed every fully labelled training row")
     reports=Path("reports/model"); reports.mkdir(parents=True,exist_ok=True)
     holdout_dir.mkdir(parents=True,exist_ok=True)
     if mode == "post-holdout":
