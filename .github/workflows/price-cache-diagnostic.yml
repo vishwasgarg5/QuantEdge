@@ -59,8 +59,7 @@ jobs:
           from pathlib import Path
           import pandas as pd
           from quantedge.config import load_settings
-          from quantedge.data.load_price_partitions import load_price_partitions
-          from quantedge.data.diagnose_price_jumps import diagnose_price_jumps
+                    from quantedge.data.diagnose_price_jumps import diagnose_price_jumps
           from quantedge.data.snapshot_fingerprint import snapshot_fingerprint
 
           settings = load_settings()
@@ -90,7 +89,7 @@ jobs:
               "partition_count": len(partitions),
           }
           (report / "price_cache_diagnostic_summary.json").write_text(
-              json.dumps(payload, indent=2, sort_keys=True) + "\\n", encoding="utf-8"
+              json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
           )
           lines = [
               "# QuantEdge read-only price cache diagnostic",
@@ -112,9 +111,9 @@ jobs:
               "",
               "## All detected jumps",
               "",
-              jumps.to_markdown(index=False) if not jumps.empty else "No jumps detected.",
+              jumps.to_string(index=False) if not jumps.empty else "No jumps detected.",
           ]
-          (report / "price_quality_report.md").write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+          (report / "price_quality_report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
           print(json.dumps(payload, indent=2, sort_keys=True))
           PY
 
