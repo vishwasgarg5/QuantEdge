@@ -159,3 +159,26 @@ The residual inventory currently labels these dates as `KIRLOSENG.NS`: 2007-10-2
 Disposition: classify these eight residual windows as **security-identity / point-in-time mapping failures**, retain the raw source rows and quarantine them from model features, and repair the historical security master using effective-dated symbol+ISIN records. The official records establish the listing/identity dates, but they do not independently establish the correct daily price values for every row. Do not delete or rewrite the rows until the original vendor mapping and predecessor/successor lineage have been reconciled.
 
 This is a meaningful Item 3 diagnostic resolution for the KIRLOSENG cluster, not a pass of the overall price acceptance gate. The overall 10% unexplained threshold remains unchanged. Next investigate the 28–29 July 2005 GLENMARK/HEG/JBMA/KPIL cluster against the official daily bhavcopies and point-in-time security identities.
+
+
+
+## July 2005 synchronized-jump cluster — vendor-refetch detail (2026-12-02)
+
+A targeted-refresh artifact from GitHub Actions run [46902686650](https://github.com/vishwasgarg5/QuantEdge/actions/runs/46902686650), on main commit `836d5273cc6e31d3e5c5c86fa8fd46b3c76444af`, provides the exact close observations used in the reconciliation. Artifact: `quantedge-targeted-price-refresh-46902686650` (artifact ID `15617355576`; ZIP digest `sha256:4573bbb9e409e262ec4f1bfac15e8e401c013269c2e0a9571602154d856a5af5`). The reconciliation CSV SHA-256 is `755a91be4768ed677bed9246b0b01548ce2f61b40d2a59fd717de90629704d31`.
+
+| Date | Vendor ticker | Previous close | Close | Close ratio | Refetch result |
+|---|---|---:|---:|---:|---|
+| 2005-07-28 | GLENMARK.NS | 77.5625 | 310.25 | 4.0000x | exact close match |
+| 2005-07-28 | HEGAM.NS | 28.8999996 | 144.5 | 5.0000x | exact close match |
+| 2005-07-28 | JBMA.NS | 1.5012660 | 20.0166664 | 13.3332x | exact close match |
+| 2005-07-28 | KPIL.NS | 2.5404999 | 50.8100014 | 20.0000x | exact close match |
+| 2005-07-29 | GLENMARK.NS | 310.25 | 77.25 | 0.2490x | exact close match |
+| 2005-07-29 | HEGAM.NS | 144.5 | 30.2099991 | 0.2091x | exact close match |
+| 2005-07-29 | JBMA.NS | 20.0166664 | 1.5181330 | 0.07584x | exact close match |
+| 2005-07-29 | KPIL.NS | 50.8100014 | 2.5543001 | 0.05027x | exact close match |
+
+All eight targeted refreshes succeeded; cached and refreshed closes and previous closes match exactly in this vendor feed. The artifact's row-fetch timestamp status is `legacy_row_fetch_timestamp_unavailable` for these rows. The reconciliation artifact contains close-level values, not independently verified exchange OHLCV rows or point-in-time ISIN/series evidence.
+
+**Evidence boundary:** this confirms reproducibility within the refreshed Yahoo Finance feed only. It does not prove that the 2005 exchange closes are correct, establish the original cache-ingestion time, or rule out a vendor adjustment/data-mapping defect. The official NSE daily archives for 28-Jul-2005 and 29-Jul-2005 were attempted but were inaccessible from the current retrieval environment; no ZIP/CSV bytes or source-file hashes were obtained. SEBI's curated equity-cash-market directory independently identifies NSE security-wise price-volume data as the relevant source route: https://www.sebi.gov.in/curation/equity_cash_market.html.
+
+**Disposition unchanged:** all eight observations remain unexplained and quarantined. Do not relabel them as corporate actions, do not count this vendor refetch as primary-source verification, and do not alter the 10% acceptance threshold. Next evidence required: acquire both official daily bhavcopies (or another explicitly classified primary exchange/issuer record), extract symbol, series, ISIN, date, previous close, OHLC, quantity and trades for all four securities, hash the original archive and extracted CSV, then reconcile each row against effective-dated security identity and issuer/exchange corporate-action notices.
