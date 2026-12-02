@@ -50,7 +50,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Restore cached prices, universe and models
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             data/prices
@@ -76,8 +76,16 @@ jobs:
             git pull --rebase origin main
             git push origin HEAD:main
           fi
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
+      - name: Save cached prices and models even if Pages deployment fails
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            data/prices
+            data/universe
+            data/cache
+            models
+          key: quantedge-state-${{ github.run_id }}
       - name: Upload dashboard
         uses: actions/upload-pages-artifact@v3
         with:
@@ -85,6 +93,7 @@ jobs:
 
   deploy-pages:
     needs: daily
+    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
