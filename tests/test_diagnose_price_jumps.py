@@ -33,7 +33,7 @@ def test_split_sized_jump_with_different_row_fetch_timestamps_is_not_proven_part
     row = diagnose_price_jumps(prices).iloc[0]
     assert row["classification"] == "split-sized-jump-needs-refresh"
     assert row["row_fetch_timestamp_status"] == "different_row_fetch_timestamps"
-    assert "partition" in row["partition_path"]
+    assert row["partition_path"].endswith("/part.parquet")
 
 
 def test_split_sized_jump_without_legacy_row_provenance_still_needs_refresh():
