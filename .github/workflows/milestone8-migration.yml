@@ -1,4 +1,5 @@
 name: One-time QuantEdge Milestone 8 migration
+# Runs once to generate tested app files and removes itself before committing.
 
 on:
   push:
