@@ -69,6 +69,7 @@ def download_ticker_history(
     backoff_seconds: float = 2.0,
     pause_seconds: float = 1.0,
     full_refresh: bool = False,
+    incremental_overlap_days: int = 5,
     today: date | None = None,
     history_fetcher: Callable[..., pd.DataFrame] | None = None,
 ) -> dict[str, object]:
@@ -86,7 +87,7 @@ def download_ticker_history(
                 continue
     fetch_start = pd.Timestamp(start).date()
     if existing_dates:
-        fetch_start = max(fetch_start, max(d.date() for d in existing_dates) - timedelta(days=5))
+        fetch_start = max(fetch_start, max(d.date() for d in existing_dates) - timedelta(days=incremental_overlap_days))
     fetcher = history_fetcher or (lambda **kwargs: yf.Ticker(ticker).history(**kwargs))
     last_error: Exception | None = None
     for attempt in range(max(1, retries)):
