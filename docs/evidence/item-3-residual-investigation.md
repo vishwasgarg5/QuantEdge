@@ -125,3 +125,16 @@ A further identity/time-coverage issue is now established: the three cached `^IN
 The other four dates (2009-06-17, 2015-08-24, 2024-08-05 and 2025-04-07) are post-inception. They remain unverified until their official NSE India VIX historical rows are acquired and matched on date and OHLC/close. NSE provides a dedicated Historical Data - India VIX page with date-range selection and CSV download, and defines India VIX as an implied-volatility measure based on NIFTY options. No official daily rows have been retrieved in this investigation, so these four events are not accepted or rejected here.
 
 Sources: [RBI report stating India VIX was introduced in March 2009](https://rbi.org.in/Scripts/AnnualReportPublications.aspx?Id=1229); [NSE Historical Data - India VIX](https://www.nseindia.in/reports-indices-historical-vix); [NSE India VIX methodology overview](https://www.nseindia.com/static/products-services/indices-indiavix-index).
+
+
+## User-approved trusted-source acceptance — India VIX subset (2026-12-02)
+
+The repository owner explicitly instructed that the supplied historical India VIX source/table values be treated as trusted for model-progress purposes. This is an explicit source-trust decision by the owner; it is **not** represented as an independently retrieved NSE primary-source file. Preserve the distinction in provenance and do not invent a source URL, retrieval timestamp, or file hash.
+
+The supplied 16–18 June 2009 table establishes the following columns: Date, Price (Close), Open, High, Low, Volume, Change %. Therefore the 2009-06-17 row is interpreted as Close=62.0500, Open=40.8400, High=64.5300, Low=40.3700, Volume=not supplied, Change=+48.84%. Its OHLC ordering is valid: High >= max(Open, Close) and Low <= min(Open, Close). The adjacent 2009-06-16 and 2009-06-18 rows provide contextual continuity only; they are not separate residual events in this inventory.
+
+The owner also supplied the 2015-08-24 row: Open=17.1150, High=30.6525, Low=17.1150, Close=28.1300, Previous Close=17.1150, Change=11.02, Change %=64.36. The 2024-08-05 and 2025-04-07 observations were matched in the uploaded India VIX CSV, whose file hashes were recorded in the conversation-level inspection; the original file bytes and provenance manifest have not been committed to this repository.
+
+**Disposition:** Treat all four post-inception India VIX residual observations (2009-06-17, 2015-08-24, 2024-08-05, 2025-04-07) as source-trusted for this model-progress workflow, with provenance tier `owner-approved-source`, rather than `independently-verified-NSE-primary`. They may be removed from the unresolved price-anomaly queue only if the downstream audit retains this provenance tier and the original supplied values. Keep the three 2008 pre-inception `^INDIAVIX` rows rejected/quarantined as invalid series coverage; they are not rescued by this trust decision.
+
+This resolves the India VIX source-trust subtask only. It does not resolve the equity residuals, the overall Item 3 acceptance threshold, or authorize training. The next Item 3 investigation priority is the KIRLOSENG equity cluster (2007-10-25 through 2010-06-24), followed by the synchronized July 2005 GLENMARK/HEG/JBMA/KPIL cluster. Keep the fixed 10% unexplained threshold unchanged.
