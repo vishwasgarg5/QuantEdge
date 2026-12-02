@@ -22,7 +22,7 @@ def test_forward_filled_rows_do_not_count_as_history_or_turnover():
 def test_default_liquidity_thresholds_exclude_and_audit_illiquid_stocks():
     dates=pd.bdate_range("2024-01-01",periods=260)
     rows=[]
-    for ticker,close,volume in [("LIQUID.NS",100.0,600000),("CHEAP.NS",20.0,100000),("LOW_TURNOVER.NS",100.0,1000),("ZERO_VOL.NS",100.0,0)]:
+    for ticker,close,volume in [("LIQUID.NS",100.0,600000),("CHEAP.NS",20.0,3000000),("LOW_TURNOVER.NS",100.0,1000),("ZERO_VOL.NS",100.0,0)]:
         for date in dates:
             rows.append({"Date":date,"Ticker":ticker,"Close":close,"Volume":volume})
     settings={"liquidity":{"min_average_traded_value_20d_inr":50_000_000,
