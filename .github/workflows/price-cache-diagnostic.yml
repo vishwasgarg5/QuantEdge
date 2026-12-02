@@ -1,0 +1,127 @@
+name: QuantEdge read-only price cache diagnostic
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_read_only:
+        description: Confirm this run only reads the restored cache and uploads reports
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  price-cache-diagnostic:
+    if: inputs.confirm_read_only == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout selected ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Restore existing QuantEdge price cache (read only)
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            data/prices
+            data/universe
+            data/cache
+            models
+          key: quantedge-diagnostic-never-save-${{ github.run_id }}
+          restore-keys: |
+            quantedge-state-
+            quantedge-monthly-
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Audit every jump in restored cache
+        env:
+          PYTHONPATH: src
+          CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import pandas as pd
+          from quantedge.config import load_settings
+          from quantedge.data.load_price_partitions import load_price_partitions
+          from quantedge.data.diagnose_price_jumps import diagnose_price_jumps
+          from quantedge.data.snapshot_fingerprint import snapshot_fingerprint
+
+          settings = load_settings()
+          root = Path(settings["data"]["price_root"])
+          partitions = sorted(root.rglob("part.parquet")) if root.exists() else []
+          prices = load_price_partitions(str(root))
+          if prices.empty:
+              raise SystemExit("No cached price rows were restored; refusing to publish an empty audit.")
+          report = Path("outputs/reports")
+          report.mkdir(parents=True, exist_ok=True)
+          threshold = float(settings["cleaning"]["suspicious_move_pct"])
+          jumps = diagnose_price_jumps(prices, suspicious_move_pct=threshold)
+          fingerprint = snapshot_fingerprint(prices, partitions)
+          counts = jumps["classification"].value_counts(dropna=False).to_dict() if not jumps.empty else {}
+          total = int(sum(counts.values()))
+          if total != len(jumps):
+              raise SystemExit(f"Diagnostic accounting mismatch: rows={len(jumps)} classes={total}")
+          jumps.to_csv(report / "price_jump_diagnostic_all.csv", index=False)
+          payload = {
+              "cache_hit": os.environ.get("CACHE_HIT"),
+              "cache_root": str(root),
+              "snapshot_fingerprint": fingerprint,
+              "jump_count": int(len(jumps)),
+              "classification_counts": {str(k): int(v) for k, v in counts.items()},
+              "classification_total_matches_rows": total == len(jumps),
+              "classification_scheme_status": "INCOMPLETE: split-sized-jump-needs-refresh is not proof of stale-partition mismatch; four requested final classes are not yet evidenced",
+              "partition_count": len(partitions),
+          }
+          (report / "price_cache_diagnostic_summary.json").write_text(
+              json.dumps(payload, indent=2, sort_keys=True) + "\\n", encoding="utf-8"
+          )
+          lines = [
+              "# QuantEdge read-only price cache diagnostic",
+              "",
+              f"- Cache restored: {payload['cache_hit']}",
+              f"- Rows: {fingerprint['row_count']}",
+              f"- Tickers: {fingerprint['ticker_count']}",
+              f"- Maximum date: {fingerprint['max_date']}",
+              f"- Partitions: {len(partitions)}",
+              f"- Extreme jumps: {len(jumps)}",
+              f"- Classification counts: {json.dumps(payload['classification_counts'], sort_keys=True)}",
+              f"- Partition-list SHA-256: {fingerprint['partition_list_sha256']}",
+              "",
+              "## Important limitations",
+              "",
+              "This is a read-only diagnostic of the cache visible to this workflow run. It does not re-download data, mutate cache files, commit outputs, or prove a stale-partition mismatch.",
+              "Per-row downloaded_at timestamps are not partition download timestamps. A split-sized jump remains a refresh candidate until a controlled full-history refresh comparison verifies it.",
+              "The final four-class accounting and same-snapshot before/after comparison remain incomplete.",
+              "",
+              "## All detected jumps",
+              "",
+              jumps.to_markdown(index=False) if not jumps.empty else "No jumps detected.",
+          ]
+          (report / "price_quality_report.md").write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+          print(json.dumps(payload, indent=2, sort_keys=True))
+          PY
+
+      - name: Upload diagnostic reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: quantedge-read-only-price-diagnostic-${{ github.run_id }}
+          path: outputs/reports/
+          if-no-files-found: error
+          retention-days: 30
