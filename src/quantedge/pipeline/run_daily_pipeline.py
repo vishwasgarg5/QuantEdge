@@ -18,7 +18,6 @@ from quantedge.features.build_features import build_features
 from quantedge.scoring.score_daily_universe import score_daily_universe,write_daily_outputs
 from quantedge.paper.update_paper_trade_ledger import update_paper_trade_ledger
 from quantedge.paper.monitor_live_drift import monitor_live_drift
-from quantedge.pipeline.build_dashboard import build_dashboard
 
 def _save_json(path: Path,value: dict):
     path.parent.mkdir(parents=True,exist_ok=True); temp=path.with_suffix(".tmp")
@@ -59,6 +58,17 @@ def run_daily_pipeline(settings_path="config/settings.yaml") -> dict:
     reports=Path(data_cfg["report_root"]); reports.mkdir(parents=True,exist_ok=True)
     quality_path=reports/f"quality_{today:%Y%m%d}.json"
     build_data_quality_report(prices,quality_path,as_of=today,stale_after_days=int(settings["universe"]["stale_after_days"]))
+    from quantedge.data.audit_price_quality import audit_price_quality
+    _,price_quality=audit_price_quality(prices,float(settings["cleaning"]["suspicious_move_pct"]))
+    price_report=Path("outputs/reports/price_quality_report.md")
+    price_report.parent.mkdir(parents=True,exist_ok=True)
+    price_report.write_text("# Price quality audit\\n\\n"
+        f"- Rows audited: {price_quality['rows_audited']}\\n"
+        f"- Extreme moves: {price_quality['extreme_moves']}\\n"
+        f"- Corporate-action matched: {price_quality['corporate_action_matched_moves']}\\n"
+        f"- Unexplained moves: {price_quality['unexplained_moves']}\\n"
+        f"- Quarantined tickers: {', '.join(price_quality['quarantined_tickers']) or 'None'}\\n",encoding="utf-8")
+    quarantined=set(price_quality["quarantined_tickers"])
     nifty=prices.loc[prices.Ticker.eq("^NSEI")]
     if nifty.empty: raise RuntimeError("Nifty index history is missing; cannot establish NSE trading calendar")
     calendar=pd.DatetimeIndex(pd.to_datetime(nifty.Date).dropna().sort_values().unique())
@@ -73,11 +83,10 @@ def run_daily_pipeline(settings_path="config/settings.yaml") -> dict:
     if remaining:
         result={"status":"initial_backfill_in_progress","remaining_unseen_tickers":len(remaining),
             "updated_tickers":len(updates),"update_errors":sum(x.get("status")=="error" for x in updates)}
-        build_dashboard(settings); return result
+        return result
     if latest_nifty<today:
-        build_dashboard(settings)
         return {"status":"no_new_nifty_bar","as_of":today.isoformat(),"latest_nifty_session":latest_nifty.isoformat()}
-    stocks=cleaned.loc[~cleaned.Ticker.astype(str).str.startswith("^")].copy()
+    stocks=cleaned.loc[~cleaned.Ticker.astype(str).str.startswith("^") & ~cleaned.Ticker.astype(str).isin(quarantined)].copy()
     classified=classify_market_size(stocks,window=60,large_rank_max=int(settings["universe"]["large_cap_rank_max"]),
         mid_rank_max=int(settings["universe"]["mid_cap_rank_max"]))
     keys=["Date","Ticker"]
@@ -109,4 +118,4 @@ def run_daily_pipeline(settings_path="config/settings.yaml") -> dict:
         "universe_count":len(universe),"updated_tickers":len(updates),"update_errors":sum(x.get("status")=="error" for x in updates),
         "cleaning":clean_report,"liquidity_rows":len(liquidity_audit),"eligible_latest":int(latest.eligible.sum()),
         "picks":picks.get("Ticker",pd.Series(dtype=str)).tolist(),"drift":drift}
-    build_dashboard(settings); return summary
+    return summary
