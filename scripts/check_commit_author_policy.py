@@ -4,12 +4,11 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 
 BOT_AUTHOR = "github-actions[bot]"
-DEFAULT_SOURCE_AUTHOR = "vishwasgarg5"
+DEFAULT_SOURCE_AUTHOR = "Vishwas Garg"
 GENERATED_PREFIXES = ("data/", "reports/", "models/", "outputs/", "artifacts/")
 
 
@@ -18,14 +17,14 @@ def is_generated_output(path: str) -> bool:
     return normalized.startswith(GENERATED_PREFIXES)
 
 
+def is_generated_output_path(paths: list[str]) -> bool:
+    return any(is_generated_output(path) for path in paths)
+
+
 def author_is_allowed(author: str, paths: list[str], source_author: str = DEFAULT_SOURCE_AUTHOR) -> bool:
     if is_generated_output_path(paths) and author != BOT_AUTHOR:
         return False
     return author in {BOT_AUTHOR, source_author}
-
-
-def is_generated_output_path(paths: list[str]) -> bool:
-    return any(is_generated_output(path) for path in paths)
 
 
 def _git(*args: str) -> str:
@@ -35,8 +34,7 @@ def _git(*args: str) -> str:
 def _base_ref() -> str | None:
     event_name = os.getenv("GITHUB_EVENT_NAME", "")
     if event_name == "pull_request":
-        branch = os.getenv("GITHUB_BASE_REF", "main")
-        return f"origin/{branch}"
+        return f"origin/{os.getenv('GITHUB_BASE_REF', 'main')}"
     event_path = os.getenv("GITHUB_EVENT_PATH")
     if event_path and Path(event_path).exists():
         event = json.loads(Path(event_path).read_text(encoding="utf-8"))
@@ -67,7 +65,7 @@ def check_commit_author_policy() -> int:
             failures.append(f"{commit[:12]} author={author!r} category={category} paths={paths}")
     if failures:
         print("QuantEdge commit-author policy failed:")
-        print("\\n".join(failures))
+        print("\n".join(failures))
         return 1
     print(f"QuantEdge commit-author policy passed for {len(commits)} commit(s).")
     return 0
