@@ -15,25 +15,33 @@ def _prices(close, splits=None, dividends=None, downloaded=None):
     })
 
 
-def test_split_sized_jump_with_different_partition_fetches_is_stale_mismatch():
+def test_split_sized_jump_with_same_row_fetch_timestamp_still_needs_refresh():
+    prices = _prices([100.0, 500.0], splits=[0.0, 5.0])
+    result = diagnose_price_jumps(prices)
+    assert len(result) == 1
+    row = result.iloc[0]
+    assert row["classification"] == "split-sized-jump-needs-refresh"
+    assert row["nearest_split_ratio"] == 5.0
+    assert row["row_fetch_timestamp_status"] == "same_row_fetch_timestamp"
+
+
+def test_split_sized_jump_with_different_row_fetch_timestamps_is_not_proven_partition_corruption():
     prices = _prices(
         [100.0, 500.0], splits=[0.0, 5.0],
         downloaded=["2026-11-01T00:00:00+00:00", "2026-12-01T00:00:00+00:00"],
     )
-    result = diagnose_price_jumps(prices)
-    assert len(result) == 1
-    row = result.iloc[0]
-    assert row["classification"] == "stale-partition-mismatch"
-    assert row["nearest_split_ratio"] == 5.0
-    assert row["partition_timestamp_status"] == "different_fetches"
+    row = diagnose_price_jumps(prices).iloc[0]
+    assert row["classification"] == "split-sized-jump-needs-refresh"
+    assert row["row_fetch_timestamp_status"] == "different_row_fetch_timestamps"
+    assert "partition" in row["partition_path"]
 
 
-def test_split_sized_jump_without_provenance_is_not_silently_accepted():
+def test_split_sized_jump_without_legacy_row_provenance_still_needs_refresh():
     prices = _prices([100.0, 500.0], splits=[0.0, 5.0])
     prices["downloaded_at_utc"] = pd.NA
-    result = diagnose_price_jumps(prices)
-    assert result.iloc[0]["classification"] == "stale-partition-mismatch"
-    assert result.iloc[0]["partition_timestamp_status"] == "legacy_timestamp_unavailable"
+    row = diagnose_price_jumps(prices).iloc[0]
+    assert row["classification"] == "split-sized-jump-needs-refresh"
+    assert row["row_fetch_timestamp_status"] == "legacy_row_fetch_timestamp_unavailable"
 
 
 def test_dividend_sized_drop_is_classified_separately():
@@ -50,13 +58,13 @@ def test_unexplained_jump_has_no_nearby_action():
     assert pd.isna(result.iloc[0]["nearest_action_date"])
 
 
-def test_diagnostic_reports_partition_path_and_previous_fetch_timestamp():
+def test_diagnostic_reports_partition_path_and_row_fetch_timestamps():
     prices = _prices(
         [100.0, 160.0],
         downloaded=["2026-11-01T00:00:00+00:00", "2026-12-01T00:00:00+00:00"],
     )
-    result = diagnose_price_jumps(prices)
-    row = result.iloc[0]
+    row = diagnose_price_jumps(prices).iloc[0]
     assert row["partition_path"] == "symbol=ABC_NS/year=2024/month=01/part.parquet"
-    assert row["previous_partition_downloaded_at_utc"] == "2026-11-01T00:00:00+00:00"
-    assert row["current_partition_downloaded_at_utc"] == "2026-12-01T00:00:00+00:00"
+    assert row["previous_row_downloaded_at_utc"] == "2026-11-01T00:00:00+00:00"
+    assert row["current_row_downloaded_at_utc"] == "2026-12-01T00:00:00+00:00"
+    assert row["row_fetch_timestamp_status"] == "different_row_fetch_timestamps"
