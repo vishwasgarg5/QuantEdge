@@ -38,6 +38,10 @@ jobs:
               'temporary = path.with_suffix(".parquet.tmp")',
               'temporary = path.with_name("part.tmp.parquet")',
           )
+          files["src/quantedge/data/download_daily_prices.py"] = files["src/quantedge/data/download_daily_prices.py"].replace(
+              'end_date = end or (today + timedelta(days=1))',
+              'end_date = pd.Timestamp(end).date() if isinstance(end, str) else (end or (today + timedelta(days=1)))',
+          )
           # Make downloader failures explicit in CI output.
           files["tests/test_download_daily_prices.py"] = files["tests/test_download_daily_prices.py"].replace(
               'assert result["status"] == "updated"',
