@@ -3,8 +3,6 @@ name: QuantEdge migration runner
 on:
   push:
     branches: [main]
-    paths:
-      - .github/workflows/milestone8-migration.yml
   workflow_dispatch:
 
 permissions:
