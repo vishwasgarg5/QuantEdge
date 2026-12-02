@@ -46,7 +46,7 @@ def main() -> None:
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = output.with_suffix(output.suffix + ".tmp")
-    temporary.write_text(json.dumps(report, indent=2, sort_keys=True, default=str) + "\\n",
+    temporary.write_text(json.dumps(report, indent=2, sort_keys=True, default=str) + "\n",
                          encoding="utf-8")
     temporary.replace(output)
     print(json.dumps(report, indent=2, sort_keys=True, default=str))
