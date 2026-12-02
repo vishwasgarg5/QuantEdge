@@ -66,6 +66,46 @@ def _merge_and_write(root: Path, ticker: str, fresh: pd.DataFrame) -> int:
     return written
 
 
+def _replace_ticker_history(root: Path, ticker: str, fresh: pd.DataFrame) -> int:
+    """Replace one ticker's complete partition tree from a staged full refresh."""
+    if fresh.empty:
+        raise ValueError(f"Full refresh returned no usable rows for {ticker}")
+    root.mkdir(parents=True, exist_ok=True)
+    symbol_dir = root / f"symbol={_safe_symbol(ticker)}"
+    stage_dir = Path(__import__("tempfile").mkdtemp(
+        prefix=f".{_safe_symbol(ticker)}.refresh-", dir=root
+    ))
+    backup_dir = root / f".{_safe_symbol(ticker)}.backup-{time.time_ns()}"
+    try:
+        for (year, month), group in fresh.groupby(
+            [fresh["Date"].dt.year, fresh["Date"].dt.month], sort=True
+        ):
+            partition = stage_dir / f"year={int(year):04d}" / f"month={int(month):02d}"
+            partition.mkdir(parents=True, exist_ok=True)
+            group.sort_values("Date").drop_duplicates(
+                ["Ticker", "Date"], keep="last"
+            ).to_parquet(partition / "part.parquet", index=False)
+        # Stage is complete before the existing tree is moved. Restore the backup
+        # if installing the staged tree fails, and never delete the backup first.
+        had_existing = symbol_dir.exists()
+        if had_existing:
+            symbol_dir.replace(backup_dir)
+        try:
+            stage_dir.replace(symbol_dir)
+        except Exception:
+            if had_existing and backup_dir.exists() and not symbol_dir.exists():
+                backup_dir.replace(symbol_dir)
+            raise
+        if backup_dir.exists():
+            import shutil
+            shutil.rmtree(backup_dir)
+        return int(len(fresh))
+    finally:
+        if stage_dir.exists():
+            import shutil
+            shutil.rmtree(stage_dir)
+
+
 def download_ticker_history(
     ticker: str,
     root: str | Path,
@@ -101,7 +141,10 @@ def download_ticker_history(
             history = fetcher(start=fetch_start.isoformat(), end=end_date.isoformat(),
                               auto_adjust=False, actions=True, raise_errors=True)
             normalized = _normalize_history(ticker, history)
-            rows = _merge_and_write(root, ticker, normalized)
+            if full_refresh:
+                rows = _replace_ticker_history(root, ticker, normalized)
+            else:
+                rows = _merge_and_write(root, ticker, normalized)
             return {"ticker": ticker, "rows_received": len(normalized),
                     "rows_written": rows, "status": "updated" if rows else "no_new_data"}
         except Exception as exc:

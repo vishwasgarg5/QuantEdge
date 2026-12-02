@@ -47,3 +47,30 @@ def test_timezone_aware_daily_index_preserves_exchange_local_session_date(tmp_pa
     assert result["status"] == "updated", result.get("error", result)
     saved = pd.read_parquet(next(tmp_path.rglob("part.parquet")))
     assert saved.iloc[0]["Date"] == pd.Timestamp("2024-01-02")
+
+
+def test_full_refresh_replaces_stale_months_instead_of_merging(tmp_path):
+    stale = pd.DataFrame({
+        "Date": [pd.Timestamp("2020-01-02")], "Ticker": ["ABC.NS"],
+        "Close": [999.0], "Open": [999.0], "High": [999.0], "Low": [999.0],
+        "Adj Close": [999.0], "Volume": [100], "Dividends": [0.0],
+        "Stock Splits": [0.0], "Adjustment Factor": [1.0],
+    })
+    stale_path = tmp_path / "symbol=ABC_NS" / "year=2020" / "month=01" / "part.parquet"
+    stale_path.parent.mkdir(parents=True)
+    stale.to_parquet(stale_path, index=False)
+    fresh = pd.DataFrame({
+        "Open": [10.0], "High": [11.0], "Low": [9.0], "Close": [10.0],
+        "Adj Close": [10.0], "Volume": [100], "Dividends": [0.0], "Stock Splits": [0.0],
+    }, index=pd.DatetimeIndex(["2024-01-02"], name="Date"))
+    result = download_ticker_history(
+        "ABC.NS", tmp_path, "2005-01-01", end="2024-01-03", retries=1,
+        pause_seconds=0, full_refresh=True,
+        history_fetcher=lambda **kwargs: fresh,
+    )
+    assert result["status"] == "updated", result
+    partitions = list((tmp_path / "symbol=ABC_NS").rglob("part.parquet"))
+    assert len(partitions) == 1
+    saved = pd.read_parquet(partitions[0])
+    assert saved.iloc[0]["Date"] == pd.Timestamp("2024-01-02")
+    assert saved.iloc[0]["Close"] == 10.0
