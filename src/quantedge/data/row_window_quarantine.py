@@ -117,12 +117,13 @@ def quarantine_exclusion_mask(
         if pos >= len(sessions) or sessions[pos] != pd.Timestamp(dates.loc[idx]):
             continue
         feature_start = max(0, pos - feature_lookback_sessions + 1)
-        # A training candidate must have a complete forward label interval.
-        # The label enters at t+1 and exits at t+h+1.
-        if mode == "training" and pos + 1 >= len(sessions):
+        # A training candidate must have the complete forward label interval.
+        # Entry is t+1 and exit is t+h+1; do not silently truncate at the data edge.
+        label_end = pos + 1 + label_horizon_sessions
+        if mode == "training" and label_end >= len(sessions):
             excluded.loc[idx] = True
             continue
-        label_end = min(len(sessions) - 1, pos + 1 + label_horizon_sessions)
+        label_end = min(len(sessions) - 1, label_end)
         if mode == "scoring":
             label_end = pos
         for window in quarantine.loc[quarantine.ticker.eq(ticker)].itertuples(index=False):
