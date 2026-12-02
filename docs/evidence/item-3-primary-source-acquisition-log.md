@@ -1,7 +1,7 @@
 # Item 3 — primary-source acquisition log
 
 Date: 2026-12-02  
-Status: **blocked at source transport; no primary files acquired**
+Status: **NSE primary-file acquisition blocked; owner-approved India VIX source-trust subset recorded separately in the residual investigation**
 
 ## Scope requested
 
@@ -63,7 +63,7 @@ Official page: https://www.nseindia.in/reports-indices-historical-vix
 - Attempted the official archive URLs through the web retrieval interface for 2005-07-28, 2005-07-29, 2009-05-25 and 2009-06-26. The interface returned inaccessible/internal-error responses.
 - Attempted date-scoped NSE India VIX API requests for all four requested dates. The web retrieval interface returned inaccessible/internal-error responses.
 - Attempted the NSE historical VIX page itself; the page loaded but its interactive date-range/download control did not expose a CSV or historical rows in the available page extraction. The page currently rendered "No Records" for its default view, which is not evidence that the requested historical dates have no data.
-- No NSE ZIP/CSV/API payload was acquired. No source bytes exist in the working environment; consequently no source-file SHA-256 can honestly be reported.
+- No NSE ZIP/CSV/API payload was acquired. No source bytes exist in the working environment; consequently no NSE source-file SHA-256 can honestly be reported. The repository owner subsequently approved the supplied India VIX source/table values as trusted for model-progress purposes; see `item-3-residual-investigation.md`. That owner approval is a separate provenance tier and does not convert those values into independently acquired NSE files.
 
 ## Required next acquisition action
 
@@ -73,4 +73,4 @@ Do not use Yahoo, third-party mirrors, or secondary monthly summaries as substit
 
 ## Decision
 
-**Acquisition not completed.** No price classification is changed. All 50 Item 3 residual windows remain unresolved/quarantined; the 10% unexplained-jump acceptance threshold and research gates remain unchanged. No training, PR merge or production promotion is authorized.
+**NSE primary-file acquisition not completed.** The owner-approved India VIX subset is handled in `item-3-residual-investigation.md`; the remaining equity anomalies still require evidence. The 10% unexplained-jump acceptance threshold and research gates remain unchanged. No training, PR merge or production promotion is authorized.
