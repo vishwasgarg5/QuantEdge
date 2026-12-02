@@ -33,3 +33,8 @@ All modelling, trading-cost, retraining, liquidity, selection and automation set
 ## Universe and liquidity (Milestone 2)
 
 The current Nifty 500 EQ constituent list is saved as a dated monthly snapshot with a last-known snapshot fallback. This is a prospective monthly universe, not a reconstruction of historical index membership; historical backtests must disclose survivorship bias. Large/mid/small categories are assigned separately for each date from trailing 60-session average traded value ranks, not today's market capitalization. Liquidity checks produce an exclusion audit and never delete source securities.
+
+
+## Features and labels (Milestone 3)
+
+Technical features are calculated using only data available by each NSE close. Cross-sectional percentile ranks are calculated within each date; market context includes same-session Nifty/VIX and the latest S&P 500 close strictly before the NSE session date. Forward targets enter at the next session open and use close(t+11) for the ten-session horizon. Filled rows are excluded as feature signals and filled entry/exit endpoints cannot be labeled.
