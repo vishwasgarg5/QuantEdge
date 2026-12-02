@@ -3,6 +3,8 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 import json
+import os
+import tempfile
 import joblib
 import numpy as np
 import pandas as pd
@@ -25,7 +27,65 @@ def challenger_fold_wins(challenger_metrics,champion_metrics):
     return (challenger_metrics["precision_at_n"]>champion_metrics["precision_at_n"]
             and challenger_metrics.get("brier_score",1.0)<=champion_metrics.get("brier_score",1.0))
 
-def run_monthly_retraining(settings_path="config/settings.yaml"):
+
+
+def select_evaluation_development(data: pd.DataFrame, manifest: dict) -> pd.DataFrame:
+    """Select only pre-embargo rows whose complete label window matures pre-holdout."""
+    required = {"Date", "exit_date"}
+    missing = required.difference(data.columns)
+    if missing:
+        raise ValueError(f"Evaluation data missing label-window columns: {sorted(missing)}")
+    hold_start = pd.Timestamp(manifest["holdout_start"]).normalize()
+    embargo_start = pd.Timestamp(manifest["embargo_start"]).normalize()
+    frame = data.copy()
+    frame["Date"] = pd.to_datetime(frame["Date"]).dt.normalize()
+    frame["exit_date"] = pd.to_datetime(frame["exit_date"]).dt.normalize()
+    # Both conditions are deliberate: date cutoff and label-maturity cutoff.
+    dev = frame.loc[(frame.Date < embargo_start) & (frame.exit_date < hold_start)].copy()
+    if dev.empty:
+        raise RuntimeError("No development rows remain before the holdout maturity embargo")
+    if (dev.Date >= hold_start).any() or (dev.exit_date >= hold_start).any():
+        raise AssertionError("Evaluation development rows or labels reach the holdout")
+    return dev
+
+
+def write_json_once(path: str | Path, payload: dict) -> None:
+    """Create a JSON result atomically and refuse all overwrites, including races."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    encoded = json.dumps(payload, indent=2, default=str).encode("utf-8")
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(encoded)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+
+
+def write_json_atomic(path: str | Path, payload: dict) -> None:
+    """Atomically replace mutable metadata for recurring production retrains."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=target.parent,
+                                         prefix=f".{target.name}.", suffix=".tmp",
+                                         delete=False) as stream:
+            temp_path = Path(stream.name)
+            json.dump(payload, stream, indent=2, default=str)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp_path, target)
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+
+def run_monthly_retraining(settings_path="config/settings.yaml", mode="evaluation"):
+    if mode not in {"evaluation", "post-holdout"}:
+        raise ValueError("mode must be 'evaluation' or 'post-holdout'")
     settings=load_settings(settings_path); prices=load_price_partitions(settings["data"]["price_root"])
     if prices.empty: raise RuntimeError("No price history available for monthly training")
     nifty=prices.loc[prices.Ticker.eq("^NSEI")]
@@ -43,16 +103,54 @@ def run_monthly_retraining(settings_path="config/settings.yaml"):
     market=cleaned.loc[cleaned.Ticker.isin(settings["data"]["tickers"])]
     features=build_features(stocks,market,settings)
     labels=build_forward_labels(stocks,settings)
-    data=features.merge(labels[["Date","Ticker","fwd_ret","label"]],on=["Date","Ticker"],how="inner",validate="one_to_one")
+    data=features.merge(labels[["Date","Ticker","fwd_ret","label","exit_date"]],on=["Date","Ticker"],how="inner",validate="one_to_one")
     data["Date"]=pd.to_datetime(data.Date).dt.normalize()
     reports=Path("reports/model"); reports.mkdir(parents=True,exist_ok=True)
     holdout_dir=Path("reports/holdout"); holdout_dir.mkdir(parents=True,exist_ok=True)
-    manifest_path=holdout_dir/"manifest.json"; holdout_report=holdout_dir/"final_holdout.json"
+    manifest_path=holdout_dir/"manifest.json"; holdout_report=holdout_dir/"holdout_result.json"
+    legacy_holdout_report = holdout_dir/"final_holdout.json"
+    if legacy_holdout_report.exists() and not holdout_report.exists():
+        raise RuntimeError("Legacy holdout result exists; migrate it before any new holdout evaluation")
+    if mode == "post-holdout":
+        if not manifest_path.exists() or not holdout_report.exists():
+            raise RuntimeError("Post-holdout production retraining requires a completed, locked holdout evaluation")
+        manifest=json.loads(manifest_path.read_text())
+        hold_end=pd.Timestamp(manifest["holdout_end"])
+        production_data=data.loc[data.exit_date <= data.Date.max()].copy()
+        if production_data.empty:
+            raise RuntimeError("No fully matured observations available for post-holdout production retraining")
+        production_folds=make_walk_forward_splits(production_data,settings)
+        production_tuning=tune_lightgbm(production_data,production_folds,settings)
+        feature_cols=list(settings["features"]["model_feature_columns"])
+        production_oos=[]
+        for fold in production_folds:
+            tr=production_data.loc[production_data.Date.isin(fold["train_dates"])]
+            va=production_data.loc[production_data.Date.isin(fold["validation_dates"])]
+            if tr.label.nunique()<2 or va.empty: continue
+            fold_model=train_lightgbm(tr,settings,production_tuning["best_params"])
+            part=va[["Date","Ticker","label"]].copy()
+            part["raw_probability"]=fold_model.predict_proba(va[feature_cols])[:,1]
+            production_oos.append(part)
+        if not production_oos:
+            raise RuntimeError("No post-holdout out-of-fold predictions available for calibration")
+        production_oos=pd.concat(production_oos,ignore_index=True)
+        production_calibrator=fit_probability_calibrator(production_oos.label.astype(int),
+            production_oos.raw_probability,method=settings["model"]["calibration"])
+        production_model=train_lightgbm(production_data,settings,production_tuning["best_params"])
+        production_dir=Path("models/production"); production_dir.mkdir(parents=True,exist_ok=True)
+        joblib.dump(production_model,production_dir/"post_holdout.joblib")
+        joblib.dump(production_calibrator,production_dir/"post_holdout_calibrator.joblib")
+        production_metadata={"status":"post-holdout","trained_through":production_data.Date.max().date().isoformat(),
+            "holdout_end":hold_end.date().isoformat(),"credibility":"live paper trading only",
+            "holdout_used_for_tuning_or_training":False}
+        write_json_atomic(production_dir/"post_holdout_metadata.json",production_metadata)
+        return {"status":"post-holdout","model_path":str(production_dir/"post_holdout.joblib"),
+            "credibility":"live paper trading only"}
     if manifest_path.exists():
         manifest=json.loads(manifest_path.read_text())
         hold_start=pd.Timestamp(manifest["holdout_start"]); hold_end=pd.Timestamp(manifest["holdout_end"])
         embargo_start=pd.Timestamp(manifest["embargo_start"])
-        dev=data.loc[(data.Date<embargo_start)|(data.Date>hold_end)].copy()
+        dev=select_evaluation_development(data, manifest)
         holdout=data.loc[data.Date.between(hold_start,hold_end)].copy()
     else:
         split=split_final_holdout(data,settings)
@@ -61,8 +159,8 @@ def run_monthly_retraining(settings_path="config/settings.yaml"):
         manifest={"holdout_start":hold_start.date().isoformat(),"holdout_end":hold_end.date().isoformat(),
             "embargo_start":embargo_start.date().isoformat(),"holdout_years":int(split["holdout_years"]),
             "locked":True,"evaluated_once":False}
-        manifest_path.write_text(json.dumps(manifest,indent=2))
-        dev=data.loc[data.Date.isin(split["development_dates"])].copy()
+        write_json_once(manifest_path, manifest)
+        dev=select_evaluation_development(data, manifest)
         holdout=data.loc[data.Date.isin(split["holdout_dates"])].copy()
     if dev.empty: raise RuntimeError("No development rows remain after reserving the final holdout")
     folds=make_walk_forward_splits(dev,settings)
@@ -146,8 +244,8 @@ def run_monthly_retraining(settings_path="config/settings.yaml"):
             "model_excess_precision_vs_baselines":{name:model_metrics["precision_at_n"]-m["precision_at_n"]
                 for name,m in baseline_metrics.items()},
             "calibration":calibration_report(holdout.label.astype(int),probs)}
-        holdout_report.write_text(json.dumps(report,indent=2,default=str))
-        manifest["evaluated_once"]=True; manifest_path.write_text(json.dumps(manifest,indent=2))
+        write_json_once(holdout_report, report)
+
     summary={"status":"promoted" if promoted else "challenger_shadow_only",
         "promotion_eligible":bool(tuning["promotion_eligible"]),"comparison":comparison,
         "walk_forward":oos_metrics,"holdout_evaluated":holdout_report.exists(),
