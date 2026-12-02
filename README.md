@@ -38,3 +38,8 @@ The current Nifty 500 EQ constituent list is saved as a dated monthly snapshot w
 ## Features and labels (Milestone 3)
 
 Technical features are calculated using only data available by each NSE close. Cross-sectional percentile ranks are calculated within each date; market context includes same-session Nifty/VIX and the latest S&P 500 close strictly before the NSE session date. Forward targets enter at the next session open and use close(t+11) for the ten-session horizon. Filled rows are excluded as feature signals and filled entry/exit endpoints cannot be labeled.
+
+
+## Validation and baselines (Milestone 4)
+
+Expanding walk-forward folds split by calendar date, never by row. The embargo is at least the configured gap and at least the forward-label maturity interval (horizon + one session), so training outcomes cannot reach into validation. Four baselines are implemented: 20-session momentum, low 20-session volatility, seeded random selection and a logistic-regression pipeline whose median imputation and scaling are fitted on training rows only. Ranking reports include daily precision@5, base rates, forward returns, severe-loss share, Spearman rank correlation, and probability metrics when probabilities exist.
