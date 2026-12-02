@@ -327,6 +327,101 @@
       "ticker": "HEGAM.NS"
     },
     {
+      "date": "2005-07-27",
+      "return_pct": 575.0,
+      "ticker": "HINDPETRO.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -85.66,
+      "ticker": "HINDPETRO.NS"
+    },
+    {
+      "date": "2006-11-20",
+      "return_pct": 5574.92,
+      "ticker": "HINDZINC.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 84.98,
+      "ticker": "IIFL.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -45.88,
+      "ticker": "IIFL.NS"
+    },
+    {
+      "date": "2019-10-26",
+      "return_pct": 104.06,
+      "ticker": "INDIAMART.NS"
+    },
+    {
+      "date": "2019-10-28",
+      "return_pct": -50.56,
+      "ticker": "INDIAMART.NS"
+    },
+    {
+      "date": "2020-11-13",
+      "return_pct": 99.4,
+      "ticker": "INDIAMART.NS"
+    },
+    {
+      "date": "2020-11-16",
+      "return_pct": -51.21,
+      "ticker": "INDIAMART.NS"
+    },
+    {
+      "date": "2020-03-25",
+      "return_pct": 44.67,
+      "ticker": "INDUSINDBK.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 500.0,
+      "ticker": "IOC.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -83.51,
+      "ticker": "IOC.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 100.0,
+      "ticker": "IPCALAB.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -48.68,
+      "ticker": "IPCALAB.NS"
+    },
+    {
+      "date": "2017-02-26",
+      "return_pct": -53.76,
+      "ticker": "J&KBANK.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 1233.32,
+      "ticker": "JBMA.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -92.42,
+      "ticker": "JBMA.NS"
+    },
+    {
+      "date": "2005-12-04",
+      "return_pct": 1233.32,
+      "ticker": "JBMA.NS"
+    },
+    {
+      "date": "2005-12-05",
+      "return_pct": -92.59,
+      "ticker": "JBMA.NS"
+    },
+    {
       "date": "2008-04-21",
       "return_pct": 46.2,
       "ticker": "^INDIAVIX"
@@ -375,8 +470,8 @@
     "Ticker": 0,
     "Volume": 0
   },
-  "row_count": 762067,
+  "row_count": 936703,
   "stale_tickers": [],
-  "tickers": 203,
-  "zero_volume_days": 11418
+  "tickers": 253,
+  "zero_volume_days": 13039
 }
