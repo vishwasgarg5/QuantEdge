@@ -50,19 +50,22 @@ def select_evaluation_development(data: pd.DataFrame, manifest: dict) -> pd.Data
 
 
 def write_json_once(path: str | Path, payload: dict) -> None:
-    """Create a JSON result atomically and refuse all overwrites, including races."""
+    """Atomically publish a JSON file once; an existing target is never replaced."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     encoded = json.dumps(payload, indent=2, default=str).encode("utf-8")
-    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    temp_path = None
     try:
+        fd, temp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
+        temp_path = Path(temp_name)
         with os.fdopen(fd, "wb") as stream:
             stream.write(encoded)
             stream.flush()
             os.fsync(stream.fileno())
-    except Exception:
-        target.unlink(missing_ok=True)
-        raise
+        os.link(temp_path, target)
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
 
 
 def write_json_atomic(path: str | Path, payload: dict) -> None:
@@ -86,8 +89,26 @@ def write_json_atomic(path: str | Path, payload: dict) -> None:
 def run_monthly_retraining(settings_path="config/settings.yaml", mode="evaluation"):
     if mode not in {"evaluation", "post-holdout"}:
         raise ValueError("mode must be 'evaluation' or 'post-holdout'")
+    holdout_dir=Path("reports/holdout")
+    manifest_path=holdout_dir/"manifest.json"
+    holdout_report=holdout_dir/"holdout_result.json"
+    legacy_holdout_report=holdout_dir/"final_holdout.json"
+    if mode == "evaluation" and (holdout_report.exists() or legacy_holdout_report.exists()):
+        raise RuntimeError("Holdout evaluation is already locked; use mode='post-holdout' for production retraining")
+    if mode == "post-holdout" and (not manifest_path.exists() or not holdout_report.exists()):
+        raise RuntimeError("Post-holdout production retraining requires a completed, locked holdout evaluation")
+    locked_manifest=json.loads(manifest_path.read_text()) if manifest_path.exists() else None
     settings=load_settings(settings_path); prices=load_price_partitions(settings["data"]["price_root"])
     if prices.empty: raise RuntimeError("No price history available for monthly training")
+    if mode == "evaluation" and locked_manifest is not None:
+        all_dates=pd.DatetimeIndex(pd.to_datetime(prices.Date).dropna().dt.normalize().unique()).sort_values()
+        hold_end=pd.Timestamp(locked_manifest["holdout_end"]).normalize()
+        horizon=int(settings["labels"]["horizon_trading_days"])
+        end_pos=all_dates.searchsorted(hold_end, side="right") + horizon
+        if len(all_dates) == 0 or all_dates.searchsorted(hold_end, side="right") == 0:
+            raise RuntimeError("No observations exist on or before the locked holdout end")
+        cutoff_date=all_dates[min(end_pos, len(all_dates)-1)]
+        prices=prices.loc[pd.to_datetime(prices.Date).dt.normalize() <= cutoff_date].copy()
     nifty=prices.loc[prices.Ticker.eq("^NSEI")]
     calendar=pd.DatetimeIndex(pd.to_datetime(nifty.Date).dropna().sort_values().unique())
     cleaned,_=clean_price_data(prices,calendar,
@@ -106,11 +127,7 @@ def run_monthly_retraining(settings_path="config/settings.yaml", mode="evaluatio
     data=features.merge(labels[["Date","Ticker","fwd_ret","label","exit_date"]],on=["Date","Ticker"],how="inner",validate="one_to_one")
     data["Date"]=pd.to_datetime(data.Date).dt.normalize()
     reports=Path("reports/model"); reports.mkdir(parents=True,exist_ok=True)
-    holdout_dir=Path("reports/holdout"); holdout_dir.mkdir(parents=True,exist_ok=True)
-    manifest_path=holdout_dir/"manifest.json"; holdout_report=holdout_dir/"holdout_result.json"
-    legacy_holdout_report = holdout_dir/"final_holdout.json"
-    if legacy_holdout_report.exists() and not holdout_report.exists():
-        raise RuntimeError("Legacy holdout result exists; migrate it before any new holdout evaluation")
+    holdout_dir.mkdir(parents=True,exist_ok=True)
     if mode == "post-holdout":
         if not manifest_path.exists() or not holdout_report.exists():
             raise RuntimeError("Post-holdout production retraining requires a completed, locked holdout evaluation")
@@ -147,11 +164,17 @@ def run_monthly_retraining(settings_path="config/settings.yaml", mode="evaluatio
         return {"status":"post-holdout","model_path":str(production_dir/"post_holdout.joblib"),
             "credibility":"live paper trading only"}
     if manifest_path.exists():
-        manifest=json.loads(manifest_path.read_text())
-        hold_start=pd.Timestamp(manifest["holdout_start"]); hold_end=pd.Timestamp(manifest["holdout_end"])
-        embargo_start=pd.Timestamp(manifest["embargo_start"])
+        manifest=locked_manifest or json.loads(manifest_path.read_text())
+        hold_start=pd.Timestamp(manifest["holdout_start"]).normalize()
+        hold_end=pd.Timestamp(manifest["holdout_end"]).normalize()
+        embargo_start=pd.Timestamp(manifest["embargo_start"]).normalize()
+        data=data.loc[data.Date <= hold_end].copy()
         dev=select_evaluation_development(data, manifest)
         holdout=data.loc[data.Date.between(hold_start,hold_end)].copy()
+        if (dev.Date >= hold_start).any() or (dev.exit_date >= hold_start).any():
+            raise AssertionError("Manifest evaluation development crossed the holdout boundary")
+        if (holdout.Date > hold_end).any():
+            raise AssertionError("Manifest evaluation included dates after holdout end")
     else:
         split=split_final_holdout(data,settings)
         hold_start=pd.Timestamp(split["holdout_start"]); hold_end=pd.Timestamp(split["holdout_dates"][-1])

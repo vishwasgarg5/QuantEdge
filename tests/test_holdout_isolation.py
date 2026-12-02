@@ -36,3 +36,25 @@ def test_holdout_result_writer_is_write_once(tmp_path):
         write_json_once(target, {"evaluated_once": True, "precision_at_5": 0.9})
     assert target.read_text() == original
     assert json.loads(original)["precision_at_5"] == 0.2
+
+
+def test_write_once_refuses_existing_file_without_temp_artifacts(tmp_path):
+    target = tmp_path / "holdout_result.json"
+    target.write_text('{"locked": true}')
+    with pytest.raises(FileExistsError):
+        write_json_once(target, {"locked": False})
+    assert target.read_text() == '{"locked": true}'
+    assert [p.name for p in tmp_path.iterdir()] == ["holdout_result.json"]
+
+
+def test_manifest_development_cutoff_excludes_holdout_and_later_rows():
+    data = pd.DataFrame({
+        "Date": pd.to_datetime(["2020-01-01", "2020-01-02", "2020-01-03", "2020-01-04"]),
+        "exit_date": pd.to_datetime(["2020-01-02", "2020-01-03", "2020-01-04", "2020-01-05"]),
+        "label": [0, 1, 0, 1],
+    })
+    manifest = {"holdout_start": "2020-01-03", "holdout_end": "2020-01-03", "embargo_start": "2020-01-02"}
+    bounded = data.loc[data.Date <= pd.Timestamp(manifest["holdout_end"])]
+    dev = select_evaluation_development(bounded, manifest)
+    assert dev.Date.tolist() == [pd.Timestamp("2020-01-01")]
+    assert bounded.Date.max() == pd.Timestamp("2020-01-03")
