@@ -1,9 +1,6 @@
 name: QuantEdge same-cache price reconciliation
 
 on:
-  workflow_run:
-    workflows: ["QuantEdge CI, daily research and keepalive"]
-    types: [completed]
   workflow_dispatch:
 
 permissions:

@@ -65,6 +65,22 @@ jobs:
         env:
           PYTHONPATH: src
         run: python -m quantedge.pipeline.cli daily
+      - name: Run same-cache before/after price reconciliation
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m quantedge.data.reconcile_price_cache \
+            --root data/prices \
+            --output outputs/reports \
+            --suspicious-move-pct 40.0
+      - name: Upload same-cache reconciliation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quantedge-price-reconciliation-${{ github.run_id }}
+          path: outputs/reports/price_jump_reconciliation.*
+          if-no-files-found: warn
+          retention-days: 90
       - name: Commit compact outputs
         run: |
           git config user.name "github-actions[bot]"
