@@ -53,3 +53,8 @@ The primary model is a shallow, regularized CPU LightGBM classifier. Hyperparame
 ## Backtesting (Milestone 6)
 
 Backtests enter at the next session open and exit at close(t+h+1), matching the supervised label definition. Round-trip costs apply brokerage on both sides, STT once, exchange charges and cap-dependent slippage on both sides. Circuit-limited opens are skipped. Each signal day uses a fixed tranche; a new tranche is skipped while all configured tranches remain active, so capital is never reused. This capacity rule is important because the t+11 exit convention can overlap one more session than a simple ten-tranche daily schedule. Benchmark runners compare equal-weight current-universe Nifty 500 constituents, the ^NSEI Nifty 50 index, and seeded random top-5 selections using the same execution engine; historical constituent survivorship bias remains.
+
+
+## Daily scoring and paper trading (Milestone 7)
+
+The daily scorer ranks only eligible, unfilled rows from the latest NSE session and emits top-5 and top-30 CSVs with calibrated probabilities. The paper ledger is idempotent and records entry at the next open and outcome at close(t+h+1), marking picks pending/open until their exit data exists. Rolling drift monitoring compares matured paper precision with a supplied baseline and checks calibration error against the configured limit. Paper tracking never places orders.
