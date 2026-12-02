@@ -24,7 +24,7 @@ def test_corporate_action_must_explain_the_size_of_the_move():
     prices = pd.DataFrame({
         "Date": dates,
         "Ticker": ["BAD_SPLIT.NS"] * 3,
-        "Close": [100, 80, 81],
+        "Close": [100, 20, 21],
         "Stock Splits": [0, 2, 0],
         "Dividends": [0, 0, 0],
     })
@@ -44,7 +44,7 @@ def test_dividend_reconciliation_uses_dividend_amount_not_presence():
         "Stock Splits": [0, 0, 0],
         "Dividends": [0, 10, 0],
     })
-    audited, summary = audit_price_quality(prices)
+    audited, summary = audit_price_quality(prices, suspicious_move_pct=5.0)
     assert not audited.loc[1, "price_quality_flag"]
     assert audited.loc[1, "corporate_action_match"]
     assert summary["quarantined_tickers"] == []
