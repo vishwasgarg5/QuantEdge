@@ -30,3 +30,13 @@ def test_invalid_ohlc_is_flagged_and_removed_from_prices():
     assert cleaned.iloc[0]["invalid_ohlc"]
     assert pd.isna(cleaned.iloc[0]["Close"])
     assert report["invalid_ohlc_rows"] == 1
+
+
+def test_filled_rows_are_auditable_and_never_label_endpoints():
+    from quantedge.labels.build_forward_labels import build_forward_labels
+    calendar=pd.bdate_range("2024-01-01",periods=5)
+    prices=pd.DataFrame({"Date":calendar,"Ticker":"AAA.NS","Open":[10]*5,"Close":[10,10,11,12,13],
+                         "is_filled":[False,False,True,False,False]})
+    labels=build_forward_labels(prices,{"labels":{"horizon_trading_days":1,"target_return_pct":5}},drop_unlabeled=False)
+    assert pd.isna(labels.loc[1,"label"])
+    assert pd.isna(labels.loc[2,"label"])

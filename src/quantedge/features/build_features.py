@@ -17,7 +17,7 @@ def _market_context(market: pd.DataFrame, dates: pd.Series) -> pd.DataFrame:
         raise ValueError(f"Market data missing columns: {sorted(required.difference(market.columns))}")
     m = market.copy()
     m["Date"] = pd.to_datetime(m["Date"]).dt.normalize()
-    wide = m.pivot_table(index="Date", columns="Ticker", values="Close", aggfunc="last").sort_index()
+    wide = m.pivot_table(index="Date", columns="Ticker", values=("Adj Close" if "Adj Close" in m.columns else "Close"), aggfunc="last").sort_index()
     context = pd.DataFrame(index=pd.DatetimeIndex(sorted(pd.to_datetime(dates).dt.normalize().unique())))
     if "^NSEI" in wide:
         context["nifty_return_1d"] = wide["^NSEI"].pct_change(fill_method=None).reindex(context.index)
@@ -50,7 +50,8 @@ def build_features(prices: pd.DataFrame, market_data: pd.DataFrame,
     frame["Date"] = pd.to_datetime(frame["Date"]).dt.normalize()
     frame = frame.sort_values(["Ticker", "Date"], kind="stable")
     filled = frame.get("is_filled", pd.Series(False, index=frame.index)).fillna(False).astype(bool)
-    close = pd.to_numeric(frame["Close"], errors="coerce").where(~filled)
+    price_column = "Adj Close" if "Adj Close" in frame.columns else "Close"
+    close = pd.to_numeric(frame[price_column], errors="coerce").where(~filled)
     volume = pd.to_numeric(frame["Volume"], errors="coerce").where(~filled)
     groups = frame.groupby("Ticker", sort=False).indices
     feature_names = []

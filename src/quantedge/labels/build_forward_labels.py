@@ -20,8 +20,12 @@ def build_forward_labels(prices: pd.DataFrame, settings: dict,
     outputs = []
     for _, group in frame.groupby("Ticker", sort=False):
         group = group.copy()
-        entry_open = pd.to_numeric(group["Open"], errors="coerce").shift(-1)
-        exit_close = pd.to_numeric(group["Close"], errors="coerce").shift(-(horizon + 1))
+        factor = (pd.to_numeric(group["Adj Close"], errors="coerce")
+                  / pd.to_numeric(group["Close"], errors="coerce").where(pd.to_numeric(group["Close"], errors="coerce").ne(0))
+                  if "Adj Close" in group.columns else pd.Series(1.0, index=group.index))
+        entry_open = (pd.to_numeric(group["Open"], errors="coerce") * factor).shift(-1)
+        close_column = "Adj Close" if "Adj Close" in group.columns else "Close"
+        exit_close = pd.to_numeric(group[close_column], errors="coerce").shift(-(horizon + 1))
         entry_filled = group["is_filled"].shift(-1, fill_value=True).astype(bool)
         exit_filled = group["is_filled"].shift(-(horizon + 1), fill_value=True).astype(bool)
         valid = (~group["is_filled"] & ~entry_filled & ~exit_filled
