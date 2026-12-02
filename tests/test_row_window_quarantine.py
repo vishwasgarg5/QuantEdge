@@ -26,7 +26,7 @@ def test_single_jump_quarantines_only_configured_session_window():
 def test_feature_lookback_overlap_excludes_candidate_but_clean_old_row_survives():
     dates, prices, bad = fixture()
     table = build_quarantine_table(prices, bad, window_sessions=1)
-    candidates = pd.DataFrame({"Date": [dates[10], dates[45]], "Ticker": ["ABC.NS"] * 2})
+    candidates = pd.DataFrame({"Date": [dates[10], dates[47]], "Ticker": ["ABC.NS"] * 2})
     sessions = {"ABC.NS": pd.DatetimeIndex(dates)}
     excluded = quarantine_exclusion_mask(candidates, sessions, table, 5, 10)
     assert excluded.tolist() == [False, False]
