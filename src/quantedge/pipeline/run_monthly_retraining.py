@@ -100,6 +100,12 @@ def run_monthly_retraining(settings_path="config/settings.yaml", mode="evaluatio
     locked_manifest=json.loads(manifest_path.read_text()) if manifest_path.exists() else None
     settings=load_settings(settings_path); prices=load_price_partitions(settings["data"]["price_root"])
     if prices.empty: raise RuntimeError("No price history available for monthly training")
+    from quantedge.data.audit_price_quality import audit_price_quality
+    _,price_quality=audit_price_quality(prices,float(settings["cleaning"]["suspicious_move_pct"]))
+    quarantined=set(price_quality["quarantined_tickers"])
+    if quarantined:
+        prices=prices.loc[~prices.Ticker.astype(str).isin(quarantined)].copy()
+    if prices.empty: raise RuntimeError("Price-quality quarantine removed every ticker; monthly training is blocked")
     if mode == "evaluation" and locked_manifest is not None:
         all_dates=pd.DatetimeIndex(pd.to_datetime(prices.Date).dropna().dt.normalize().unique()).sort_values()
         hold_end=pd.Timestamp(locked_manifest["holdout_end"]).normalize()

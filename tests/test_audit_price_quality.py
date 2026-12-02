@@ -9,3 +9,12 @@ def test_extreme_move_reconciles_split_and_flags_unexplained_jump():
     assert not audited.loc[1,"price_quality_flag"]
     assert audited.loc[3,"price_quality_flag"]
     assert summary["quarantined_tickers"]==["SPLIT.NS"]
+
+def test_audit_without_corporate_action_columns_still_returns_flagged_rows():
+    dates=pd.bdate_range("2024-02-01",periods=3)
+    prices=pd.DataFrame({"Date":dates,"Ticker":["BAD.NS"]*3,"Close":[100,170,171]})
+    audited,summary=audit_price_quality(prices)
+    assert audited.loc[1,"price_quality_flag"]
+    assert summary["quarantined_tickers"]==["BAD.NS"]
+    assert "Stock Splits" in audited.columns
+    assert "Dividends" in audited.columns

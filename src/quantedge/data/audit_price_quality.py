@@ -7,12 +7,15 @@ def audit_price_quality(prices: pd.DataFrame, suspicious_move_pct: float = 40.0)
     if not required.issubset(prices.columns):
         raise ValueError(f"Price data missing columns: {sorted(required.difference(prices.columns))}")
     frame=prices.copy()
+    for column in ("Stock Splits", "Dividends"):
+        if column not in frame.columns:
+            frame[column] = 0.0
     frame["Date"]=pd.to_datetime(frame["Date"]).dt.normalize()
     frame=frame.sort_values(["Ticker","Date"],kind="stable")
     frame["raw_return_pct"]=frame.groupby("Ticker")["Close"].pct_change(fill_method=None)*100
     move=frame["raw_return_pct"].abs().gt(float(suspicious_move_pct))
-    split=pd.to_numeric(frame["Stock Splits"],errors="coerce").fillna(0).ne(0) if "Stock Splits" in frame else pd.Series(False,index=frame.index)
-    dividend=pd.to_numeric(frame["Dividends"],errors="coerce").fillna(0).ne(0) if "Dividends" in frame else pd.Series(False,index=frame.index)
+    split=pd.to_numeric(frame["Stock Splits"],errors="coerce").fillna(0).ne(0)
+    dividend=pd.to_numeric(frame["Dividends"],errors="coerce").fillna(0).ne(0)
     frame["corporate_action_match"]=split|dividend
     frame["price_quality_flag"]=move & ~frame["corporate_action_match"]
     frame["price_quality_reason"]="ok"

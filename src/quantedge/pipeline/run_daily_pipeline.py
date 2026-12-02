@@ -59,16 +59,19 @@ def run_daily_pipeline(settings_path="config/settings.yaml") -> dict:
     quality_path=reports/f"quality_{today:%Y%m%d}.json"
     build_data_quality_report(prices,quality_path,as_of=today,stale_after_days=int(settings["universe"]["stale_after_days"]))
     from quantedge.data.audit_price_quality import audit_price_quality
-    _,price_quality=audit_price_quality(prices,float(settings["cleaning"]["suspicious_move_pct"]))
-    price_report=Path("outputs/reports/price_quality_report.md")
-    price_report.parent.mkdir(parents=True,exist_ok=True)
-    price_report.write_text("# Price quality audit\\n\\n"
+    audited_prices,price_quality=audit_price_quality(prices,float(settings["cleaning"]["suspicious_move_pct"]))
+    quarantined=set(price_quality["quarantined_tickers"])
+    flagged_moves=audited_prices.loc[audited_prices["price_quality_flag"]].copy()
+    flagged_moves.to_csv(reports/f"price_quality_flags_{today:%Y%m%d}.csv",index=False)
+    price_report=reports/f"price_quality_{today:%Y%m%d}.md"
+    price_report.write_text(
+        "# Price quality audit\\n\\n"
         f"- Rows audited: {price_quality['rows_audited']}\\n"
         f"- Extreme moves: {price_quality['extreme_moves']}\\n"
         f"- Corporate-action matched: {price_quality['corporate_action_matched_moves']}\\n"
         f"- Unexplained moves: {price_quality['unexplained_moves']}\\n"
-        f"- Quarantined tickers: {', '.join(price_quality['quarantined_tickers']) or 'None'}\\n",encoding="utf-8")
-    quarantined=set(price_quality["quarantined_tickers"])
+        f"- Quarantined tickers: {', '.join(price_quality['quarantined_tickers']) or 'None'}\\n",
+        encoding="utf-8")
     nifty=prices.loc[prices.Ticker.eq("^NSEI")]
     if nifty.empty: raise RuntimeError("Nifty index history is missing; cannot establish NSE trading calendar")
     calendar=pd.DatetimeIndex(pd.to_datetime(nifty.Date).dropna().sort_values().unique())
