@@ -1,0 +1,104 @@
+project:
+  name: QuantEdge
+  timezone: Asia/Kolkata
+  currency: INR
+
+data:
+  start_date: "2005-01-01"
+  batch_size: 50
+  request_pause_seconds: 1.0
+  retries: 3
+  retry_backoff_seconds: 2.0
+  full_refresh_days: 30
+  incremental_overlap_days: 5
+  tickers:
+    - "^NSEI"
+    - "^INDIAVIX"
+    - "^GSPC"
+  price_root: data/prices
+  report_root: reports/data_quality
+
+universe:
+  source_url: "https://www.niftyindices.com/Index constituent"
+  fallback_path: data/universe/nifty500_latest.csv
+  snapshot_root: data/universe/snapshots
+  series: EQ
+  stale_after_days: 7
+  large_cap_rank_max: 100
+  mid_cap_rank_max: 250
+
+cleaning:
+  max_forward_fill_trading_days: 3
+  suspicious_move_pct: 40.0
+  remove_invalid_ohlc: true
+
+features:
+  return_windows: [1, 5, 10, 20, 60]
+  moving_average_windows: [20, 50, 200]
+  rsi_window: 14
+  volatility_window: 20
+  volume_average_window: 20
+  high_52w_window: 252
+  fundamentals_enabled: false
+
+labels:
+  horizon_trading_days: 10
+  target_return_pct: 5.0
+  entry_price: next_session_open
+  exit_price: close_after_horizon
+
+selection:
+  top_n: 5
+  ranking_output_n: 30
+
+liquidity:
+  min_average_traded_value_20d_inr: 0
+  min_price_inr: 0
+  min_history_days: 250
+  max_zero_volume_share: 0.20
+
+validation:
+  walk_forward_gap_days: 10
+  holdout_years: 3
+  bootstrap_samples: 1000
+  random_seed: 42
+
+model:
+  algorithm: lightgbm
+  class_weight: balanced
+  max_depth: 3
+  learning_rate: 0.03
+  n_estimators: 200
+  min_child_samples: 100
+  retrain_frequency: monthly
+  calibration: isotonic
+  max_calibration_gap: 0.05
+  tuning_trials: 25
+
+backtest:
+  initial_capital_inr: 1000000
+  staggered_tranches: 10
+  holding_days: 10
+  brokerage_bps: 3
+  stt_bps: 10
+  exchange_and_other_charges_bps: 5
+  slippage_bps:
+    large: 5
+    mid: 10
+    small: 25
+
+trading:
+  paper_only: true
+  skip_circuit_limited_open: true
+  drift_lookback_picks: 50
+
+automation:
+  daily_ist_time: "17:00"
+  daily_cron_utc: "30 11 * * 1-5"
+  weekly_keepalive_cron_utc: "0 12 * * 1"
+  monthly_retrain_cron_utc: "0 1 2 * *"
+
+storage:
+  commit_daily_outputs_only: true
+  retain_model_versions: 2
+  max_file_size_mb: 50

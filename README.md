@@ -1,0 +1,30 @@
+# QuantEdge
+
+QuantEdge is an evidence-first quantitative research and stock-selection system for Indian equities. Its target is to rank the Nifty 500 after each NSE close and identify five stocks with the highest estimated probability of returning more than 5% over the next ten trading sessions.
+
+## Current implementation
+
+Milestone 1 establishes the single configuration file, raw-price ingestion, monthly Parquet partitions, conservative cleaning, partition loading and data-quality reporting. Later capabilities are deliberately not represented as complete until implemented and tested.
+
+## Data and corporate actions
+
+Yahoo Finance data is downloaded with `auto_adjust=False`. The stored rows retain OHLCV, Adj Close, dividends, stock splits and the calculated adjustment factor (Adj Close / Close). A periodic full-history refresh is required because historical adjusted values and corporate-action records can change. Raw Yahoo prices are not an exchange-certified record; large moves are flagged for action review.
+
+The intended market context symbols are `^NSEI`, `^INDIAVIX` and `^GSPC`. The Nifty index calendar will define NSE sessions; missing Nifty bars must result in a clean skip, not a fabricated trading day.
+
+## Data limitations
+
+Historical index constituents have survivorship bias: the current Nifty 500 list does not reconstruct delisted or removed securities, and Yahoo Finance coverage is not complete or guaranteed. Historical universe results must therefore not be presented as unbiased evidence. Live paper trading is necessary to collect prospective evidence. Yahoo data quality, corporate-action adjustments, short evaluation windows and market regime changes can all affect results.
+
+## Research integrity
+
+No feature may use information unavailable at its signal close. The intended trade enters at the next session open and exits after ten trading sessions. Walk-forward validation, a final untouched holdout, calibration and comparisons against simple baselines are mandatory before claiming an edge. If the model does not beat baselines, reports must say so. This project is paper-trading only; it does not place live orders.
+
+## Running tests
+
+```bash
+python -m pip install -r requirements.txt
+pytest -q
+```
+
+All modelling, trading-cost, retraining, liquidity, selection and automation settings belong in `config/settings.yaml`.
