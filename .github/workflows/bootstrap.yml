@@ -22,18 +22,36 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
-      - name: Install dependencies
-        run: python -m pip install -r requirements.txt
-      - name: Run tests
+          python-version-file: .python-version
+      - name: Resolve and install the reproducible dependency lock
+        run: |
+          python -m pip install --disable-pip-version-check pip-tools==7.4.1
+          pip-compile --generate-hashes --output-file requirements.lock requirements.txt
+          python -m pip install --require-hashes -r requirements.lock
+      - name: Run full test suite
         run: pytest -q
         env:
           PYTHONPATH: src
+      - name: Commit verified dependency lock
+        if: success()
+        run: |
+          if [ -n "$(git status --porcelain -- requirements.lock)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add requirements.lock
+            git commit -m "build: lock Python dependencies"
+            git pull --rebase origin main
+            python -m pip install --require-hashes -r requirements.lock
+            PYTHONPATH=src pytest -q
+            git push origin HEAD:main
+          fi
 
   daily:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '30 11 * * 1-5') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-daily]'))
@@ -47,7 +65,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version-file: .python-version
       - name: Restore cached prices, universe and models
         uses: actions/cache/restore@v4
         with:
@@ -60,7 +78,7 @@ jobs:
           restore-keys: |
             quantedge-state-
       - name: Install dependencies
-        run: python -m pip install -r requirements.txt
+        run: python -m pip install --require-hashes -r requirements.lock
       - name: Update data, score and paper-track
         env:
           PYTHONPATH: src
@@ -113,7 +131,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version-file: .python-version
       - name: Restore latest reusable price cache
         uses: actions/cache/restore@v4
         with:
@@ -126,7 +144,7 @@ jobs:
           restore-keys: |
             quantedge-state-
       - name: Install dependencies
-        run: python -m pip install -r requirements.txt
+        run: python -m pip install --require-hashes -r requirements.lock
       - name: Fully refresh the 22 residual tickers
         env:
           PYTHONPATH: src
@@ -175,7 +193,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version-file: .python-version
       - name: Restore cached prices and current models
         uses: actions/cache@v4
         with:
@@ -189,7 +207,7 @@ jobs:
             quantedge-state-
             quantedge-monthly-
       - name: Install dependencies
-        run: python -m pip install -r requirements.txt
+        run: python -m pip install --require-hashes -r requirements.lock
       - name: Verify the complete Nifty 500 backfill before training
         env:
           PYTHONPATH: src
