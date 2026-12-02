@@ -22,8 +22,6 @@ jobs:
         with:
           python-version: '3.11'
       - name: Generate Milestone 8 files
-        env:
-          CONFIG_TEXT: ${{ toJSON('') }}
         run: |
           python - <<'PY'
           from pathlib import Path
