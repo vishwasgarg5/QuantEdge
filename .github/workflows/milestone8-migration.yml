@@ -37,7 +37,7 @@ jobs:
               path.parent.mkdir(parents=True, exist_ok=True)
               path.write_text(content, encoding="utf-8")
           readme = Path("README.md")
-          readme.write_text(readme.read_text(encoding="utf-8") + "", encoding="utf-8")
+          readme.write_text(readme.read_text(encoding="utf-8") + "\n\n## Daily automation and dashboard\n\nThe daily GitHub Actions job runs at 17:00 Asia/Kolkata on weekdays. It updates Yahoo Finance history, backfills at most 50 previously unseen constituents per run, skips scoring when no current NSE Nifty bar exists, creates compact top-5/top-30 outputs and updates the paper ledger. Price partitions and model artifacts are stored in the Actions cache rather than committed to git. The workflow deploys a static GitHub Pages dashboard and a weekly keepalive workflow refreshes a small marker to prevent scheduled workflows from being disabled for inactivity.\n\nA champion model is required before daily picks can be generated. Monthly champion/challenger retraining is not yet wired into automation; the current workflow does not claim predictive edge. The first full Nifty 500 backfill may require multiple weekday runs and Yahoo Finance can throttle requests. Historical data is based on current constituents and therefore has survivorship bias.\n", encoding="utf-8")
           Path(".github/workflows/milestone8-migration.yml").unlink(missing_ok=True)
           PY
       - name: Run tests
