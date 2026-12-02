@@ -137,6 +137,28 @@ jobs:
             quantedge-monthly-
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
+      - name: Verify the complete Nifty 500 backfill before training
+        env:
+          PYTHONPATH: src
+        run: |
+          python - <<'PY'
+          from quantedge.config import load_settings
+          from quantedge.data.load_price_partitions import load_price_partitions
+          from quantedge.universe.fetch_nifty500_universe import fetch_nifty500_universe
+          settings = load_settings()
+          universe, _ = fetch_nifty500_universe(
+              settings["universe"]["snapshot_root"],
+              settings["universe"]["fallback_path"],
+              source_url=settings["universe"]["source_url"],
+          )
+          if len(universe) < 400:
+              raise SystemExit(f"Refusing training: only {len(universe)} current constituents were loaded")
+          prices = load_price_partitions(settings["data"]["price_root"])
+          available = set(prices["Ticker"].astype(str)) if not prices.empty else set()
+          missing = sorted(set(universe["Ticker"].astype(str)) - available)
+          if missing:
+              raise SystemExit(f"Refusing training: {len(missing)} constituents still need initial history")
+          PY
       - name: Run walk-forward retraining and locked holdout evaluation
         env:
           PYTHONPATH: src
