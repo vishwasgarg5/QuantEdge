@@ -1,4 +1,5 @@
 name: QuantEdge CI, daily research and keepalive
+# Daily ingestion runs only on the scheduled time or an explicit [run-daily] maintenance commit.
 
 on:
   push:
