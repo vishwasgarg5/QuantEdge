@@ -68,7 +68,8 @@ def test_daily_entrypoint_runs_with_temp_paths_and_stubbed_external_io(tmp_path,
             "quarantined_tickers": [],
         }
 
-    monkeypatch.setattr(daily, "audit_price_quality", audit)
+    quality_module = importlib.import_module("quantedge.data.audit_price_quality")
+    monkeypatch.setattr(quality_module, "audit_price_quality", audit)
     monkeypatch.setattr(
         daily,
         "clean_price_data",
