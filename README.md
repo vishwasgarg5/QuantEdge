@@ -65,3 +65,10 @@ The daily scorer ranks only eligible, unfilled rows from the latest NSE session 
 The daily GitHub Actions job runs at 17:00 Asia/Kolkata on weekdays. It updates Yahoo Finance history, backfills at most 50 previously unseen constituents per run, skips scoring when no current NSE Nifty bar exists, creates compact top-5/top-30 outputs and updates the paper ledger. Price partitions and model artifacts are stored in the Actions cache rather than committed to git. A static GitHub Pages dashboard is deployed from the daily job, and a weekly keepalive job refreshes a small marker to prevent scheduled workflows from being disabled for inactivity.
 
 A champion model is required before daily picks can be generated. Monthly champion/challenger retraining is not yet wired into automation; the current workflow does not claim predictive edge. The first full Nifty 500 backfill may require multiple weekday runs and Yahoo Finance can throttle requests. Historical data is based on current constituents and therefore has survivorship bias.
+
+
+## Daily automation and dashboard
+
+The daily GitHub Actions job runs at 17:00 Asia/Kolkata on weekdays. It updates Yahoo Finance history, backfills at most 50 previously unseen constituents per run, skips scoring when no current NSE Nifty bar exists, creates compact top-5/top-30 outputs and updates the paper ledger. Price partitions and model artifacts are stored in the Actions cache rather than committed to git. A static GitHub Pages dashboard is deployed from the daily job, and a weekly keepalive job refreshes a small marker to prevent scheduled workflows from being disabled for inactivity.
+
+A champion model is required before daily picks can be generated. Monthly champion/challenger retraining is not yet wired into automation; the current workflow does not claim predictive edge. The first full Nifty 500 backfill may require multiple weekday runs and Yahoo Finance can throttle requests. Historical data is based on current constituents and therefore has survivorship bias.
