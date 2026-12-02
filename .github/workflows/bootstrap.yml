@@ -86,7 +86,8 @@ jobs:
             models
           key: quantedge-state-${{ github.run_id }}
   monthly-retrain:
-    if: github.event_name == 'schedule' && github.event.schedule == '0 1 2 * *'
+    # Hard release gate: keep all model fitting/evaluation disabled until research gates 1-4 are verified.
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
