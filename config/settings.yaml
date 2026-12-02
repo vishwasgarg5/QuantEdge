@@ -20,7 +20,7 @@ data:
   report_root: reports/data_quality
 
 universe:
-  source_url: "https://www.niftyindices.com/Index_Constituent/ind_nifty500list.csv"
+  source_url: "https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv"
   fallback_path: data/universe/nifty500_latest.csv
   snapshot_root: data/universe/snapshots
   series: EQ

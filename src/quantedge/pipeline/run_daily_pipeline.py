@@ -20,65 +20,77 @@ from quantedge.paper.update_paper_trade_ledger import update_paper_trade_ledger
 from quantedge.paper.monitor_live_drift import monitor_live_drift
 from quantedge.pipeline.build_dashboard import build_dashboard
 
+def _save_json(path: Path,value: dict):
+    path.parent.mkdir(parents=True,exist_ok=True); temp=path.with_suffix(".tmp")
+    temp.write_text(json.dumps(value,indent=2,default=str),encoding="utf-8"); temp.replace(path)
+
 def run_daily_pipeline(settings_path="config/settings.yaml") -> dict:
-    settings=load_settings(settings_path)
-    today=datetime.now(ZoneInfo(settings["project"]["timezone"])).date()
-    universe,_=fetch_nifty500_universe(settings["universe"]["snapshot_root"],
-        settings["universe"]["fallback_path"],as_of=today,source_url=settings["universe"]["source_url"])
+    settings=load_settings(settings_path); today=datetime.now(ZoneInfo(settings["project"]["timezone"])).date()
+    universe,_=fetch_nifty500_universe(settings["universe"]["snapshot_root"],settings["universe"]["fallback_path"],
+        as_of=today,source_url=settings["universe"]["source_url"])
     symbols=list(universe["Ticker"].dropna().astype(str).unique())
     market_symbols=list(settings["data"]["tickers"]); data_cfg=settings["data"]; root=data_cfg["price_root"]
-    cached=load_price_partitions(root)
-    cached_symbols=set(cached["Ticker"].astype(str)) if not cached.empty else set()
+    cached=load_price_partitions(root); cached_symbols=set(cached["Ticker"].astype(str)) if not cached.empty else set()
     missing=[symbol for symbol in symbols if symbol not in cached_symbols]
+    refresh_path=Path("data/cache/full_refresh_state.json"); overlap=int(data_cfg["incremental_overlap_days"])
+    common={"batch_size":int(data_cfg["batch_size"]),"pause_seconds":float(data_cfg["request_pause_seconds"]),
+        "retries":int(data_cfg["retries"]),"backoff_seconds":float(data_cfg["retry_backoff_seconds"]),
+        "incremental_overlap_days":overlap}
     if missing:
         selected=missing[:int(data_cfg["max_initial_backfill_tickers_per_run"])]+market_symbols
+        updates=update_tickers(selected,root,data_cfg["start_date"],**common)
     else:
-        selected=symbols+market_symbols
-    updates=update_tickers(selected,root,data_cfg["start_date"],
-        batch_size=int(data_cfg["batch_size"]),pause_seconds=float(data_cfg["request_pause_seconds"]),
-        retries=int(data_cfg["retries"]),backoff_seconds=float(data_cfg["retry_backoff_seconds"]))
+        state=json.loads(refresh_path.read_text()) if refresh_path.exists() else {
+            "last_full_refresh":today.isoformat(),"in_progress":False,"cursor":0}
+        last=pd.Timestamp(state["last_full_refresh"]).date()
+        if not state["in_progress"] and (today-last).days>=int(data_cfg["full_refresh_days"]):
+            state["in_progress"]=True; state["cursor"]=0
+        if state["in_progress"]:
+            start=int(state["cursor"]); batch=symbols[start:start+int(data_cfg["max_initial_backfill_tickers_per_run"])]
+            refreshed=update_tickers(batch,root,data_cfg["start_date"],full_refresh=True,**common) if batch else []
+            if all(item.get("status")!="error" for item in refreshed): state["cursor"]=start+len(batch)
+            if int(state["cursor"])>=len(symbols): state={"last_full_refresh":today.isoformat(),"in_progress":False,"cursor":0}
+            incremental=update_tickers([x for x in symbols if x not in set(batch)]+market_symbols,root,data_cfg["start_date"],**common)
+            updates=refreshed+incremental
+        else: updates=update_tickers(symbols+market_symbols,root,data_cfg["start_date"],**common)
+        _save_json(refresh_path,state)
     prices=load_price_partitions(root)
     if prices.empty: raise RuntimeError("No cached price history available after Yahoo Finance update")
     reports=Path(data_cfg["report_root"]); reports.mkdir(parents=True,exist_ok=True)
     quality_path=reports/f"quality_{today:%Y%m%d}.json"
-    build_data_quality_report(prices,quality_path,as_of=today,
-        stale_after_days=int(settings["universe"]["stale_after_days"]))
-    nifty=prices.loc[prices["Ticker"].eq("^NSEI")].copy()
+    build_data_quality_report(prices,quality_path,as_of=today,stale_after_days=int(settings["universe"]["stale_after_days"]))
+    nifty=prices.loc[prices.Ticker.eq("^NSEI")]
     if nifty.empty: raise RuntimeError("Nifty index history is missing; cannot establish NSE trading calendar")
-    calendar=pd.DatetimeIndex(pd.to_datetime(nifty["Date"]).dropna().sort_values().unique())
+    calendar=pd.DatetimeIndex(pd.to_datetime(nifty.Date).dropna().sort_values().unique())
     latest_nifty=pd.Timestamp(calendar[-1]).date()
     cleaned,clean_report=clean_price_data(prices,calendar,
         max_fill_days=int(settings["cleaning"]["max_forward_fill_trading_days"]),
         remove_invalid=bool(settings["cleaning"]["remove_invalid_ohlc"]))
-    cleaning_path=reports/f"cleaning_{today:%Y%m%d}.json"
-    cleaning_path.write_text(json.dumps(clean_report,indent=2,default=str),encoding="utf-8")
-    if missing:
-        summary={"status":"initial_backfill_in_progress",
-            "remaining_unseen_tickers":max(0,len(missing)-int(data_cfg["max_initial_backfill_tickers_per_run"])),
-            "updated_tickers":len(updates),"update_errors":sum(x.get("status")=="error" for x in updates),
-            "latest_nifty_session":latest_nifty.isoformat()}
-        build_dashboard(settings)
-        return summary
+    cleaning_path=reports/f"cleaning_{today:%Y%m%d}.json"; _save_json(cleaning_path,clean_report)
+    remaining=[ticker for ticker in symbols if ticker not in set(prices.Ticker.astype(str))]
+    if not remaining and missing and not refresh_path.exists():
+        _save_json(refresh_path,{"last_full_refresh":today.isoformat(),"in_progress":False,"cursor":0})
+    if remaining:
+        result={"status":"initial_backfill_in_progress","remaining_unseen_tickers":len(remaining),
+            "updated_tickers":len(updates),"update_errors":sum(x.get("status")=="error" for x in updates)}
+        build_dashboard(settings); return result
     if latest_nifty<today:
         build_dashboard(settings)
-        return {"status":"no_new_nifty_bar","as_of":today.isoformat(),
-            "latest_nifty_session":latest_nifty.isoformat(),"cleaning_report":str(cleaning_path)}
-    stocks=cleaned.loc[~cleaned["Ticker"].astype(str).str.startswith("^")].copy()
-    classified=classify_market_size(stocks,window=60,
-        large_rank_max=int(settings["universe"]["large_cap_rank_max"]),
+        return {"status":"no_new_nifty_bar","as_of":today.isoformat(),"latest_nifty_session":latest_nifty.isoformat()}
+    stocks=cleaned.loc[~cleaned.Ticker.astype(str).str.startswith("^")].copy()
+    classified=classify_market_size(stocks,window=60,large_rank_max=int(settings["universe"]["large_cap_rank_max"]),
         mid_rank_max=int(settings["universe"]["mid_cap_rank_max"]))
     keys=["Date","Ticker"]
     stocks=stocks.merge(classified[keys+["size_rank","size_category"]],on=keys,how="left",validate="one_to_one")
     stocks,liquidity_audit=build_liquidity_history(stocks,settings)
-    latest_audit=liquidity_audit.loc[liquidity_audit["Date"].eq(liquidity_audit["Date"].max())]
+    latest_audit=liquidity_audit.loc[liquidity_audit.Date.eq(liquidity_audit.Date.max())]
     latest_audit.to_csv(reports/f"liquidity_{today:%Y%m%d}.csv",index=False)
-    market=cleaned.loc[cleaned["Ticker"].isin(market_symbols)].copy()
+    market=cleaned.loc[cleaned.Ticker.isin(market_symbols)].copy()
     features=build_features(stocks,market,settings)
     model_path=Path("models/champion.joblib"); calibrator_path=Path("models/champion_calibrator.joblib")
     picks=pd.DataFrame()
     if model_path.exists():
-        model=joblib.load(model_path)
-        calibrator=joblib.load(calibrator_path) if calibrator_path.exists() else None
+        model=joblib.load(model_path); calibrator=joblib.load(calibrator_path) if calibrator_path.exists() else None
         ranking,picks=score_daily_universe(features,model,settings,calibrator)
         write_daily_outputs(ranking,picks,settings["storage"]["daily_output_root"])
     ledger_path=Path(settings["storage"]["paper_ledger_path"])
@@ -91,12 +103,10 @@ def run_daily_pipeline(settings_path="config/settings.yaml") -> dict:
     if metadata_path.exists() and not ledger.empty:
         metadata=json.loads(metadata_path.read_text(encoding="utf-8"))
         drift=monitor_live_drift(ledger,float(metadata.get("baseline_precision_at_5",0)),settings)
-        (reports/f"drift_{today:%Y%m%d}.json").write_text(json.dumps(drift,indent=2),encoding="utf-8")
-    latest=features.loc[features["Date"].eq(features["Date"].max())]
-    summary={"status":"scored" if not picks.empty else "data_updated_no_champion",
-        "as_of":today.isoformat(),"universe_count":len(universe),"updated_tickers":len(updates),
-        "update_errors":sum(x.get("status")=="error" for x in updates),"cleaning":clean_report,
-        "liquidity_rows":len(liquidity_audit),"eligible_latest":int(latest["eligible"].sum()),
+        _save_json(reports/f"drift_{today:%Y%m%d}.json",drift)
+    latest=features.loc[features.Date.eq(features.Date.max())]
+    summary={"status":"scored" if not picks.empty else "data_updated_no_champion","as_of":today.isoformat(),
+        "universe_count":len(universe),"updated_tickers":len(updates),"update_errors":sum(x.get("status")=="error" for x in updates),
+        "cleaning":clean_report,"liquidity_rows":len(liquidity_audit),"eligible_latest":int(latest.eligible.sum()),
         "picks":picks.get("Ticker",pd.Series(dtype=str)).tolist(),"drift":drift}
-    build_dashboard(settings)
-    return summary
+    build_dashboard(settings); return summary
