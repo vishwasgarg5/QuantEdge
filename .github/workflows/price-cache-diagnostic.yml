@@ -25,7 +25,7 @@ jobs:
       - name: Checkout selected ref
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref }}
+          ref: \${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 1
 
       - name: Set up Python
@@ -42,7 +42,7 @@ jobs:
             data/universe
             data/cache
             models
-          key: quantedge-diagnostic-never-save-${{ github.run_id }}
+          key: quantedge-diagnostic-never-save-\${{ github.run_id }}
           restore-keys: |
             quantedge-state-
             quantedge-monthly-
@@ -53,7 +53,7 @@ jobs:
       - name: Audit every jump in restored cache
         env:
           PYTHONPATH: src
-          CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+          CACHE_HIT: \${{ steps.cache.outputs.cache-hit }}
         run: |
           python - <<'PY'
           import json
@@ -61,15 +61,34 @@ jobs:
           from pathlib import Path
           import pandas as pd
           from quantedge.config import load_settings
-                    from quantedge.data.diagnose_price_jumps import diagnose_price_jumps
+          from quantedge.data.diagnose_price_jumps import diagnose_price_jumps
           from quantedge.data.snapshot_fingerprint import snapshot_fingerprint
 
           settings = load_settings()
           root = Path(settings["data"]["price_root"])
           partitions = sorted(root.rglob("part.parquet")) if root.exists() else []
-          prices = load_price_partitions(str(root))
+          if not partitions:
+              raise SystemExit("No cached Parquet partitions were restored; refusing an empty audit.")
+          frames = []
+          unreadable = []
+          for partition in partitions:
+              try:
+                  part = pd.read_parquet(partition)
+                  if not part.empty:
+                      frames.append(part)
+              except Exception as exc:
+                  unreadable.append({"path": str(partition), "error": repr(exc)})
+          if unreadable:
+              raise SystemExit("Refusing a partial-cache audit; unreadable partitions: " + json.dumps(unreadable))
+          if not frames:
+              raise SystemExit("Restored Parquet partitions contain no rows.")
+          prices = pd.concat(frames, ignore_index=True)
+          prices["Date"] = pd.to_datetime(prices["Date"], errors="coerce")
+          prices = prices.dropna(subset=["Date"]).sort_values(["Ticker", "Date"], kind="stable")
+          prices = prices.drop_duplicates(["Ticker", "Date"], keep="last").reset_index(drop=True)
           if prices.empty:
-              raise SystemExit("No cached price rows were restored; refusing to publish an empty audit.")
+              raise SystemExit("No valid price rows were restored; refusing to publish an empty audit.")
+
           report = Path("outputs/reports")
           report.mkdir(parents=True, exist_ok=True)
           threshold = float(settings["cleaning"]["suspicious_move_pct"])
@@ -122,7 +141,7 @@ jobs:
       - name: Upload diagnostic reports
         uses: actions/upload-artifact@v4
         with:
-          name: quantedge-read-only-price-diagnostic-${{ github.run_id }}
+          name: quantedge-read-only-price-diagnostic-\${{ github.run_id }}
           path: outputs/reports/
           if-no-files-found: error
           retention-days: 30
