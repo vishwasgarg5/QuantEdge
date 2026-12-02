@@ -74,10 +74,19 @@ model:
   learning_rate: 0.03
   n_estimators: 200
   min_child_samples: 100
+  num_leaves: 7
+  reg_lambda: 10.0
+  colsample_bytree: 0.8
+  subsample: 0.8
   retrain_frequency: monthly
   calibration: isotonic
   max_calibration_gap: 0.05
   tuning_trials: 25
+  tuning_search_space:
+    max_depth: [2, 3, 4]
+    learning_rate: [0.01, 0.03, 0.05]
+    n_estimators: [100, 200, 300]
+    min_child_samples: [50, 100, 200]
 
 backtest:
   initial_capital_inr: 1000000
