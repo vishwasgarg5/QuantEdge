@@ -54,6 +54,7 @@ jobs:
         env:
           PYTHONPATH: src
           CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+          CACHE_MATCHED_KEY: ${{ steps.cache.outputs.cache-matched-key }}
         run: |
           python - <<'PY'
           import json
@@ -100,7 +101,9 @@ jobs:
               raise SystemExit(f"Diagnostic accounting mismatch: rows={len(jumps)} classes={total}")
           jumps.to_csv(report / "price_jump_diagnostic_all.csv", index=False)
           payload = {
-              "cache_hit": os.environ.get("CACHE_HIT"),
+              "cache_exact_key_hit": os.environ.get("CACHE_HIT") == "true",
+              "cache_restore_succeeded": bool(os.environ.get("CACHE_MATCHED_KEY")) or os.environ.get("CACHE_HIT") == "true",
+              "cache_matched_key": os.environ.get("CACHE_MATCHED_KEY"),
               "cache_root": str(root),
               "snapshot_fingerprint": fingerprint,
               "jump_count": int(len(jumps)),
@@ -115,7 +118,9 @@ jobs:
           lines = [
               "# QuantEdge read-only price cache diagnostic",
               "",
-              f"- Cache restored: {payload['cache_hit']}",
+              f"- Exact cache-key hit: {payload['cache_exact_key_hit']}",
+              f"- Cache restore succeeded: {payload['cache_restore_succeeded']}",
+              f"- Matched restore key: {payload['cache_matched_key']}",
               f"- Rows: {fingerprint['row_count']}",
               f"- Tickers: {fingerprint['ticker_count']}",
               f"- Maximum date: {fingerprint['max_date']}",
