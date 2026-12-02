@@ -1,4 +1,14 @@
-from scripts.check_commit_author_policy import author_is_allowed, is_generated_output
+import importlib.util
+from pathlib import Path
+
+_POLICY_PATH = Path(__file__).resolve().parents[1] / "scripts" / "check_commit_author_policy.py"
+_SPEC = importlib.util.spec_from_file_location("quantedge_commit_author_policy", _POLICY_PATH)
+_POLICY = importlib.util.module_from_spec(_SPEC)
+assert _SPEC is not None and _SPEC.loader is not None
+_SPEC.loader.exec_module(_POLICY)
+
+author_is_allowed = _POLICY.author_is_allowed
+is_generated_output = _POLICY.is_generated_output
 
 
 def test_source_and_test_changes_allow_connected_agent_author():
