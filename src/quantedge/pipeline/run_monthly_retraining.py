@@ -29,23 +29,70 @@ def challenger_fold_wins(challenger_metrics,champion_metrics):
 
 
 
-def select_evaluation_development(data: pd.DataFrame, manifest: dict) -> pd.DataFrame:
-    """Select only pre-embargo rows whose complete label window matures pre-holdout."""
+def assert_research_gates_verified(settings: dict) -> None:
+    """Fail closed until all four pre-training research gates are explicitly verified."""
+    required = (
+        "holdout_isolation_verified",
+        "price_reconciliation_verified",
+        "price_acceptance_rule_verified",
+        "row_window_quarantine_verified",
+    )
+    gates = settings.get("research_gates", {})
+    unverified = [name for name in required if gates.get(name) is not True]
+    if unverified:
+        raise RuntimeError(
+            "Model training is blocked until research gates 1-4 are verified: "
+            + ", ".join(unverified)
+        )
+
+
+def select_evaluation_development(
+    data: pd.DataFrame,
+    manifest: dict,
+    settings: dict,
+    session_dates: pd.DatetimeIndex | None = None,
+) -> pd.DataFrame:
+    """Select development rows only before a calendar-verified label-maturity embargo."""
     required = {"Date", "exit_date"}
     missing = required.difference(data.columns)
     if missing:
         raise ValueError(f"Evaluation data missing label-window columns: {sorted(missing)}")
     hold_start = pd.Timestamp(manifest["holdout_start"]).normalize()
-    embargo_start = pd.Timestamp(manifest["embargo_start"]).normalize()
+    manifest_embargo_start = pd.Timestamp(manifest["embargo_start"]).normalize()
+    horizon = int(settings["labels"]["horizon_trading_days"])
+    configured_gap = int(settings["validation"]["walk_forward_gap_days"])
+    embargo_sessions = max(configured_gap, horizon + 1)
+    if horizon < 1 or configured_gap < 0:
+        raise ValueError("Invalid configured label-maturity embargo")
+
     frame = data.copy()
     frame["Date"] = pd.to_datetime(frame["Date"]).dt.normalize()
     frame["exit_date"] = pd.to_datetime(frame["exit_date"]).dt.normalize()
-    # Both conditions are deliberate: date cutoff and label-maturity cutoff.
-    dev = frame.loc[(frame.Date < embargo_start) & (frame.exit_date < hold_start)].copy()
+    sessions = pd.DatetimeIndex(
+        pd.to_datetime(session_dates if session_dates is not None else frame["Date"])
+    ).normalize().dropna().unique().sort_values()
+    hold_positions = sessions.get_indexer([hold_start])
+    if len(hold_positions) != 1 or hold_positions[0] < embargo_sessions:
+        raise RuntimeError("Trading-session calendar cannot establish the required holdout embargo")
+    required_embargo_start = sessions[hold_positions[0] - embargo_sessions]
+    if manifest_embargo_start > required_embargo_start:
+        raise RuntimeError(
+            "Holdout manifest embargo is shorter than the configured label-maturity embargo"
+        )
+
+    # Date cutoff protects feature rows; exit_date independently proves full label maturity.
+    dev = frame.loc[
+        (frame.Date < required_embargo_start)
+        & (frame.Date < manifest_embargo_start)
+        & (frame.exit_date < hold_start)
+    ].copy()
+    if "development_end" in manifest:
+        declared_development_end = pd.Timestamp(manifest["development_end"]).normalize()
+        dev = dev.loc[dev.Date <= declared_development_end].copy()
     if dev.empty:
         raise RuntimeError("No development rows remain before the holdout maturity embargo")
-    if (dev.Date >= hold_start).any() or (dev.exit_date >= hold_start).any():
-        raise AssertionError("Evaluation development rows or labels reach the holdout")
+    if (dev.Date >= required_embargo_start).any() or (dev.exit_date >= hold_start).any():
+        raise AssertionError("Evaluation development rows or labels reach the holdout embargo")
     return dev
 
 
@@ -89,6 +136,8 @@ def write_json_atomic(path: str | Path, payload: dict) -> None:
 def run_monthly_retraining(settings_path="config/settings.yaml", mode="evaluation"):
     if mode not in {"evaluation", "post-holdout"}:
         raise ValueError("mode must be 'evaluation' or 'post-holdout'")
+    settings = load_settings(settings_path)
+    assert_research_gates_verified(settings)
     holdout_dir=Path("reports/holdout")
     manifest_path=holdout_dir/"manifest.json"
     holdout_report=holdout_dir/"holdout_result.json"
@@ -98,7 +147,7 @@ def run_monthly_retraining(settings_path="config/settings.yaml", mode="evaluatio
     if mode == "post-holdout" and (not manifest_path.exists() or not holdout_report.exists()):
         raise RuntimeError("Post-holdout production retraining requires a completed, locked holdout evaluation")
     locked_manifest=json.loads(manifest_path.read_text()) if manifest_path.exists() else None
-    settings=load_settings(settings_path); prices=load_price_partitions(settings["data"]["price_root"])
+    prices=load_price_partitions(settings["data"]["price_root"])
     if prices.empty: raise RuntimeError("No price history available for monthly training")
     from quantedge.data.audit_price_quality import audit_price_quality
     _,price_quality=audit_price_quality(prices,float(settings["cleaning"]["suspicious_move_pct"]))
@@ -175,7 +224,7 @@ def run_monthly_retraining(settings_path="config/settings.yaml", mode="evaluatio
         hold_end=pd.Timestamp(manifest["holdout_end"]).normalize()
         embargo_start=pd.Timestamp(manifest["embargo_start"]).normalize()
         data=data.loc[data.Date <= hold_end].copy()
-        dev=select_evaluation_development(data, manifest)
+        dev=select_evaluation_development(data, manifest, settings, calendar)
         holdout=data.loc[data.Date.between(hold_start,hold_end)].copy()
         if (dev.Date >= hold_start).any() or (dev.exit_date >= hold_start).any():
             raise AssertionError("Manifest evaluation development crossed the holdout boundary")
@@ -186,10 +235,14 @@ def run_monthly_retraining(settings_path="config/settings.yaml", mode="evaluatio
         hold_start=pd.Timestamp(split["holdout_start"]); hold_end=pd.Timestamp(split["holdout_dates"][-1])
         embargo_start=pd.Timestamp(split["embargo_dates"][0])
         manifest={"holdout_start":hold_start.date().isoformat(),"holdout_end":hold_end.date().isoformat(),
-            "embargo_start":embargo_start.date().isoformat(),"holdout_years":int(split["holdout_years"]),
+            "development_end":pd.Timestamp(split["development_end"]).date().isoformat(),
+            "embargo_start":pd.Timestamp(split["embargo_start"]).date().isoformat(),
+            "embargo_sessions":int(split["embargo_sessions"]),
+            "label_maturity_embargo_sessions":int(split["label_maturity_embargo_sessions"]),
+            "holdout_years":int(split["holdout_years"]),
             "locked":True,"evaluated_once":False}
         write_json_once(manifest_path, manifest)
-        dev=select_evaluation_development(data, manifest)
+        dev=select_evaluation_development(data, manifest, settings, calendar)
         holdout=data.loc[data.Date.isin(split["holdout_dates"])].copy()
     if dev.empty: raise RuntimeError("No development rows remain after reserving the final holdout")
     folds=make_walk_forward_splits(dev,settings)

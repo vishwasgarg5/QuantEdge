@@ -67,6 +67,14 @@ validation:
   bootstrap_samples: 1000
   random_seed: 42
 
+# Keep false until each evidence gate has been independently verified and committed.
+# These flags are not inferred from CI green status.
+research_gates:
+  holdout_isolation_verified: true
+  price_reconciliation_verified: false
+  price_acceptance_rule_verified: false
+  row_window_quarantine_verified: false
+
 model:
   algorithm: lightgbm
   class_weight: balanced
