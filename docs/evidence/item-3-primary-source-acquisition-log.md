@@ -8,7 +8,7 @@ Status: **NSE primary-file acquisition blocked; owner-approved India VIX source-
 This acquisition batch covers:
 
 - 2005-07-28 and 2005-07-29 NSE equity bhavcopies, needed for GLENMARK, HEG, JBMA and KPIL (8 security/date observations across 2 daily files).
-- KIRLOSENG NSE equity bhavcopies for 2007-10-25, 2009-05-25, 2009-05-26, 2009-06-26, 2009-06-29, 2009-07-03, 2009-07-06 and 2010-06-24 (8 daily files).
+- Historical identity evidence for the eight rows previously labelled KIRLOSENG (2007-10-25 through 2010-06-24). Official NSE listing notices now establish that these dates predate KIRLOSENG/ISIN INE146L01010 trading; 2010-06-24 belongs to the distinct KIRLOSIND/ISIN INE250A01039 identity. See `item-3-residual-investigation.md`. Daily files may still be useful to trace the predecessor series, but they must not be treated as KIRLOSENG price records.
 - NSE India VIX historical rows for 2009-06-17, 2015-08-24, 2024-08-05 and 2025-04-07 (4 index observations).
 
 ## Official source routes identified
@@ -73,4 +73,4 @@ Do not use Yahoo, third-party mirrors, or secondary monthly summaries as substit
 
 ## Decision
 
-**NSE primary-file acquisition not completed.** The owner-approved India VIX subset is handled in `item-3-residual-investigation.md`; the remaining equity anomalies still require evidence. The 10% unexplained-jump acceptance threshold and research gates remain unchanged. No training, PR merge or production promotion is authorized.
+**NSE primary-file acquisition not completed.** The owner-approved India VIX subset and KIRLOSENG point-in-time identity finding are handled in `item-3-residual-investigation.md`; the remaining equity anomalies still require evidence. The 10% unexplained-jump acceptance threshold and research gates remain unchanged. No training, PR merge or production promotion is authorized.
