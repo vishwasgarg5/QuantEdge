@@ -21,17 +21,55 @@
     },
     {
       "path": "docs/research/target-definition.md",
-      "status": "planned",
-      "note": "Target conventions cross-checked against README, settings, feature and label implementation."
+      "status": "committed",
+      "note": "Target conventions cross-checked against README, settings, feature and label implementation.",
+      "commit": "c26f3f4ecdceacf284640ad133f7a013558ce804"
     },
     {
       "path": "docs/research/gate-registry.yaml",
-      "status": "planned",
-      "note": "Existing true flags explicitly treated as provisional pending validation and artifact review."
+      "status": "committed",
+      "note": "Existing true flags explicitly treated as provisional pending validation and artifact review.",
+      "commit": "db2a450a425efd24d20e2960e39dcdc4966e17ca"
+    },
+    {
+      "path": ".python-version",
+      "status": "committed",
+      "commit": "cef1c66db2178446e798ceb68f193d4c8d6b9dd6",
+      "detail": "Python 3.11.9 pinned."
+    },
+    {
+      "path": "pyproject.toml",
+      "status": "committed",
+      "commit": "97487131c5525ed010e267ff2459e1a7c9bd2de6",
+      "detail": "Project requires exactly Python 3.11.9."
+    },
+    {
+      "path": ".github/workflows/bootstrap.yml",
+      "status": "committed",
+      "commit": "94086bd3b0b9f2d267da4155d08eaa581ecb4f6f",
+      "detail": "Pip-tools lock generation, hash-locked installs, full pytest, and lock commit after passing tests."
+    },
+    {
+      "path": ".github/workflows/bootstrap.yml",
+      "status": "committed",
+      "commit": "efb81293e00bc7d989b6ef4794500956ebb0ee28",
+      "detail": "CI now runs before scheduled ingestion; daily/refresh jobs check out latest main."
+    },
+    {
+      "path": "tests/test_pipeline_entrypoints_sandbox.py",
+      "status": "committed",
+      "commit": "47ff97e2ad411e3a7dc46f049ea37a27ea5d6c66"
+    },
+    {
+      "path": "tests/test_pipeline_entrypoints_sandbox.py",
+      "status": "committed",
+      "commit": "8523c82ffad032079c28e234fb51b55ef6d9c7ac",
+      "detail": "Corrected patch target for the daily audit dependency."
     }
   ],
   "tests_added": [
-    "tests/test_price_quality_report.py"
+    "tests/test_price_quality_report.py",
+    "tests/test_pipeline_entrypoints_sandbox.py"
   ],
   "tests_executed": [],
   "gate_status": {
@@ -40,13 +78,14 @@
     "price_acceptance_rule_verified": "blocked",
     "row_window_quarantine_verified": "blocked"
   },
-  "main_ci": "not_yet_verified",
+  "main_ci": "no workflow run or status check is exposed for the latest main commit; not verified",
   "open_risks": [
-    "No GitHub Actions run result is available through the current GitHub integration for the latest direct-to-main commits.",
-    "Python and dependencies are not yet pinned with a committed reproducible lock.",
-    "Sandboxed daily and monthly workflow entry-point tests are not yet implemented.",
+    "GitHub Actions has not returned a workflow run/status for the latest main commits through the available GitHub integration; tests are not claimed as passed.",
+    "requirements.lock is generated and committed by the pytest workflow after pip-tools resolution; it is not present until that workflow runs successfully.",
+    "The daily/monthly sandbox tests are committed but have not yet been executed.",
+    "The gate registry's two existing true flags remain provisional pending artifact and command verification.",
     "Whole-ticker quarantine remains in both daily scoring and monthly retraining.",
     "Official NSE primary-source acquisition remains incomplete."
   ],
-  "next": "Commit target specification and gate registry, then complete dependency pinning and isolated workflow tests; verify GitHub Actions before closing Step 1."
+  "next": "Run the QuantEdge CI workflow on main from GitHub Actions. Confirm the lock-generation commit and full pytest result. Then fix any CI failures before proceeding."
 }
