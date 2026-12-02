@@ -96,13 +96,17 @@ def test_exact_window_boundaries_are_inclusive():
     assert excluded.tolist() == [True, True, False]
 
 
-def test_training_candidate_without_complete_forward_label_is_excluded():
+def test_training_rejects_partial_label_and_accepts_exactly_matured_boundary():
     dates, prices, bad = fixture()
     table = build_quarantine_table(prices, bad, window_sessions=0)
-    candidates = pd.DataFrame({"Date": [dates[-1]], "Ticker": ["ABC.NS"]})
+    candidates = pd.DataFrame({
+        "Date": [dates[-5], dates[-12]],
+        "Ticker": ["ABC.NS", "ABC.NS"],
+    })
     sessions = {"ABC.NS": pd.DatetimeIndex(dates)}
     excluded = quarantine_exclusion_mask(candidates, sessions, table, 5, 10, mode="training")
-    assert excluded.iloc[0]
+    # Five future sessions are insufficient; t+11 exactly at the last row is valid.
+    assert excluded.tolist() == [True, False]
 
 
 def test_label_window_touching_bad_row_is_excluded():
