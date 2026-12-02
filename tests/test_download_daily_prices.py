@@ -32,3 +32,18 @@ def test_incremental_download_is_idempotent(tmp_path):
                             retries=1, pause_seconds=0, history_fetcher=fetch)
     loaded = pd.concat([pd.read_parquet(p) for p in tmp_path.rglob("part.parquet")])
     assert len(loaded.drop_duplicates(["Ticker", "Date"])) == 1
+
+
+def test_timezone_aware_daily_index_preserves_exchange_local_session_date(tmp_path):
+    history = pd.DataFrame({
+        "Open": [10.0], "High": [11.0], "Low": [9.0], "Close": [10.0],
+        "Adj Close": [10.0], "Volume": [100], "Dividends": [0.0], "Stock Splits": [0.0],
+    }, index=pd.DatetimeIndex(["2024-01-02 00:00:00"], tz="Asia/Kolkata", name="Date"))
+
+    result = download_ticker_history(
+        "ABC.NS", tmp_path, "2005-01-01", end="2024-01-03", retries=1,
+        pause_seconds=0, history_fetcher=lambda **kwargs: history,
+    )
+    assert result["status"] == "updated", result.get("error", result)
+    saved = pd.read_parquet(next(tmp_path.rglob("part.parquet")))
+    assert saved.iloc[0]["Date"] == pd.Timestamp("2024-01-02")

@@ -25,7 +25,13 @@ def _normalize_history(ticker: str, history: pd.DataFrame) -> pd.DataFrame:
     frame = history.reset_index()
     date_column = "Date" if "Date" in frame.columns else frame.columns[0]
     frame = frame.rename(columns={date_column: "Date"})
-    frame["Date"] = pd.to_datetime(frame["Date"], utc=True).dt.tz_convert(None).dt.normalize()
+    # yfinance daily indexes are localized to the instrument's exchange timezone.
+    # Preserve that local calendar date; converting midnight to UTC first shifts NSE
+    # sessions to the previous date (often Sunday) and breaks joins/refetch matching.
+    dates = pd.to_datetime(frame["Date"])
+    if isinstance(dates.dtype, pd.DatetimeTZDtype):
+        dates = dates.dt.tz_localize(None)
+    frame["Date"] = dates.dt.normalize()
     for column in PRICE_COLUMNS:
         if column not in frame:
             frame[column] = 0.0 if column in {"Dividends", "Stock Splits"} else float("nan")
