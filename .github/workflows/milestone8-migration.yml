@@ -49,7 +49,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git pull --rebase origin main
           git add -A
           git commit -m "Build QuantEdge daily pipeline and dashboard"
+          git pull --rebase origin main
           git push origin HEAD:main
