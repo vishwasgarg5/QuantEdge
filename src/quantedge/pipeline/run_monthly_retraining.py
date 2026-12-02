@@ -11,6 +11,10 @@ import pandas as pd
 from quantedge.config import load_settings
 from quantedge.data.load_price_partitions import load_price_partitions
 from quantedge.data.clean_price_data import clean_price_data
+from quantedge.data.diagnose_price_jumps import diagnose_price_jumps
+from quantedge.data.row_window_quarantine import (
+    build_quarantine_table, write_quarantine_table, quarantine_exclusion_mask,
+)
 from quantedge.universe.classify_market_size import classify_market_size
 from quantedge.universe.build_liquidity_history import build_liquidity_history
 from quantedge.features.build_features import build_features
@@ -100,12 +104,20 @@ def run_monthly_retraining(settings_path="config/settings.yaml", mode="evaluatio
     locked_manifest=json.loads(manifest_path.read_text()) if manifest_path.exists() else None
     settings=load_settings(settings_path); prices=load_price_partitions(settings["data"]["price_root"])
     if prices.empty: raise RuntimeError("No price history available for monthly training")
-    from quantedge.data.audit_price_quality import audit_price_quality
-    _,price_quality=audit_price_quality(prices,float(settings["cleaning"]["suspicious_move_pct"]))
-    quarantined=set(price_quality["quarantined_tickers"])
-    if quarantined:
-        prices=prices.loc[~prices.Ticker.astype(str).isin(quarantined)].copy()
-    if prices.empty: raise RuntimeError("Price-quality quarantine removed every ticker; monthly training is blocked")
+    threshold = float(settings["cleaning"]["suspicious_move_pct"])
+    diagnostics = diagnose_price_jumps(prices, suspicious_move_pct=threshold)
+    unexplained = diagnostics.loc[diagnostics["classification"].eq("truly-unexplained")].copy()
+    quarantine_cfg = settings.get("quarantine", {})
+    quarantine = build_quarantine_table(
+        prices, unexplained,
+        window_sessions=int(quarantine_cfg.get("window_sessions", 20)),
+        escalation_max_windows=int(quarantine_cfg.get("escalation_max_windows", 3)),
+        escalation_max_share=float(quarantine_cfg.get("escalation_max_share", 0.25)),
+    )
+    quarantine_report = Path("reports/data_quality")
+    quarantine_report.mkdir(parents=True, exist_ok=True)
+    write_quarantine_table(quarantine, quarantine_report / "price_quarantine.csv")
+    if prices.empty: raise RuntimeError("No price history available for monthly training")
     if mode == "evaluation" and locked_manifest is not None:
         all_dates=pd.DatetimeIndex(pd.to_datetime(prices.Date).dropna().dt.normalize().unique()).sort_values()
         hold_end=pd.Timestamp(locked_manifest["holdout_end"]).normalize()
