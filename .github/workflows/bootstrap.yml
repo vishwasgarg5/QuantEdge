@@ -8,6 +8,7 @@ on:
   schedule:
     - cron: '30 11 * * 1-5'
     - cron: '0 12 * * 1'
+    - cron: '0 1 2 * *'
   workflow_dispatch:
 
 permissions:
@@ -86,6 +87,50 @@ jobs:
       - name: Deploy dashboard
         id: deployment
         uses: actions/deploy-pages@v4
+
+  monthly-retrain:
+    if: github.event_name == 'schedule' && github.event.schedule == '0 1 2 * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore cached prices and current models
+        uses: actions/cache@v4
+        with:
+          path: |
+            data/prices
+            data/universe
+            data/cache
+            models
+          key: quantedge-monthly-${{ github.run_id }}
+          restore-keys: |
+            quantedge-state-
+            quantedge-monthly-
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run walk-forward retraining and locked holdout evaluation
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m quantedge.pipeline.cli retrain
+          python -m quantedge.pipeline.cli dashboard
+      - name: Commit model reports and dashboard
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Update QuantEdge monthly model evidence"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
 
   weekly-keepalive:
     if: github.event_name == 'schedule' && github.event.schedule == '0 12 * * 1'
