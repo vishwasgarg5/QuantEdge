@@ -13,19 +13,34 @@ import yfinance as yf
 
 PRICE_COLUMNS = ["Open", "High", "Low", "Close", "Adj Close", "Volume",
                  "Dividends", "Stock Splits", "Adjustment Factor"]
+PROVENANCE_COLUMNS = ["downloaded_at_utc", "full_refresh"]
 
 
 def _safe_symbol(ticker: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]", "_", ticker)
 
 
-def _normalize_history(ticker: str, history: pd.DataFrame) -> pd.DataFrame:
+def _exchange_calendar_date(value: object) -> object:
+    """Keep the vendor's exchange-local calendar date; do not shift it to UTC."""
+    if pd.isna(value):
+        return pd.NaT
+    return pd.Timestamp(value).date()
+
+
+def _normalize_history(
+    ticker: str,
+    history: pd.DataFrame,
+    downloaded_at_utc: str | None = None,
+    full_refresh: bool = False,
+) -> pd.DataFrame:
     if history is None or history.empty:
-        return pd.DataFrame(columns=["Date", "Ticker", *PRICE_COLUMNS])
+        return pd.DataFrame(columns=["Date", "Ticker", *PRICE_COLUMNS, *PROVENANCE_COLUMNS])
     frame = history.reset_index()
     date_column = "Date" if "Date" in frame.columns else frame.columns[0]
     frame = frame.rename(columns={date_column: "Date"})
-    frame["Date"] = pd.to_datetime(frame["Date"], utc=True).dt.tz_convert(None).dt.normalize()
+    # Yahoo daily indexes are exchange-local (e.g. Asia/Kolkata). Converting
+    # midnight to UTC first can move the observation to the previous date.
+    frame["Date"] = pd.to_datetime(frame["Date"].map(_exchange_calendar_date)).dt.normalize()
     for column in PRICE_COLUMNS:
         if column not in frame:
             frame[column] = 0.0 if column in {"Dividends", "Stock Splits"} else float("nan")
@@ -33,7 +48,9 @@ def _normalize_history(ticker: str, history: pd.DataFrame) -> pd.DataFrame:
     adjusted = pd.to_numeric(frame["Adj Close"], errors="coerce")
     frame["Adjustment Factor"] = adjusted.div(close.where(close.ne(0)))
     frame["Ticker"] = ticker
-    return frame[["Date", "Ticker", *PRICE_COLUMNS]].sort_values("Date")
+    frame["downloaded_at_utc"] = downloaded_at_utc
+    frame["full_refresh"] = bool(full_refresh)
+    return frame[["Date", "Ticker", *PRICE_COLUMNS, *PROVENANCE_COLUMNS]].sort_values("Date")
 
 
 def _partition_path(root: Path, ticker: str, day: pd.Timestamp) -> Path:
@@ -94,10 +111,15 @@ def download_ticker_history(
         try:
             history = fetcher(start=fetch_start.isoformat(), end=end_date.isoformat(),
                               auto_adjust=False, actions=True, raise_errors=True)
-            normalized = _normalize_history(ticker, history)
+            downloaded_at = pd.Timestamp.now(tz="UTC").isoformat()
+            normalized = _normalize_history(
+                ticker, history, downloaded_at_utc=downloaded_at, full_refresh=full_refresh
+            )
             rows = _merge_and_write(root, ticker, normalized)
             return {"ticker": ticker, "rows_received": len(normalized),
-                    "rows_written": rows, "status": "updated" if rows else "no_new_data"}
+                    "rows_written": rows, "downloaded_at_utc": downloaded_at,
+                    "full_refresh": bool(full_refresh),
+                    "status": "updated" if rows else "no_new_data"}
         except Exception as exc:
             last_error = exc
             if attempt + 1 < max(1, retries):
