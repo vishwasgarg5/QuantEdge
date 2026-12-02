@@ -3,8 +3,6 @@ name: QuantEdge Milestone 8 generator
 on:
   push:
     branches: [main]
-    paths:
-      - .github/workflows/milestone8-migration.yml
   workflow_dispatch:
 
 permissions:
