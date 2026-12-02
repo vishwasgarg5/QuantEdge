@@ -1,0 +1,156 @@
+"""Monthly walk-forward tuning, calibration and locked-holdout evaluation."""
+from __future__ import annotations
+from datetime import date
+from pathlib import Path
+import json
+import joblib
+import numpy as np
+import pandas as pd
+from quantedge.config import load_settings
+from quantedge.data.load_price_partitions import load_price_partitions
+from quantedge.data.clean_price_data import clean_price_data
+from quantedge.universe.classify_market_size import classify_market_size
+from quantedge.universe.build_liquidity_history import build_liquidity_history
+from quantedge.features.build_features import build_features
+from quantedge.labels.build_forward_labels import build_forward_labels
+from quantedge.validation.split_final_holdout import split_final_holdout
+from quantedge.validation.walk_forward import make_walk_forward_splits
+from quantedge.validation.build_baseline_predictions import build_baseline_predictions
+from quantedge.validation.evaluate_rankings import evaluate_rankings
+from quantedge.models.tune_lightgbm import tune_lightgbm
+from quantedge.models.train_lightgbm import train_lightgbm
+from quantedge.models.calibrate_probabilities import fit_probability_calibrator,apply_probability_calibrator,calibration_report
+
+def challenger_fold_wins(challenger_metrics,champion_metrics):
+    return (challenger_metrics["precision_at_n"]>champion_metrics["precision_at_n"]
+            and challenger_metrics.get("brier_score",1.0)<=champion_metrics.get("brier_score",1.0))
+
+def run_monthly_retraining(settings_path="config/settings.yaml"):
+    settings=load_settings(settings_path); prices=load_price_partitions(settings["data"]["price_root"])
+    if prices.empty: raise RuntimeError("No price history available for monthly training")
+    nifty=prices.loc[prices.Ticker.eq("^NSEI")]
+    calendar=pd.DatetimeIndex(pd.to_datetime(nifty.Date).dropna().sort_values().unique())
+    cleaned,_=clean_price_data(prices,calendar,
+        max_fill_days=int(settings["cleaning"]["max_forward_fill_trading_days"]),
+        remove_invalid=bool(settings["cleaning"]["remove_invalid_ohlc"]))
+    stocks=cleaned.loc[~cleaned.Ticker.astype(str).str.startswith("^")].copy()
+    classified=classify_market_size(stocks,window=60,
+        large_rank_max=int(settings["universe"]["large_cap_rank_max"]),
+        mid_rank_max=int(settings["universe"]["mid_cap_rank_max"]))
+    keys=["Date","Ticker"]
+    stocks=stocks.merge(classified[keys+["size_rank","size_category"]],on=keys,how="left",validate="one_to_one")
+    stocks,_=build_liquidity_history(stocks,settings)
+    market=cleaned.loc[cleaned.Ticker.isin(settings["data"]["tickers"])]
+    features=build_features(stocks,market,settings)
+    labels=build_forward_labels(stocks,settings)
+    data=features.merge(labels[["Date","Ticker","fwd_ret","label"]],on=["Date","Ticker"],how="inner",validate="one_to_one")
+    data["Date"]=pd.to_datetime(data.Date).dt.normalize()
+    reports=Path("reports/model"); reports.mkdir(parents=True,exist_ok=True)
+    holdout_dir=Path("reports/holdout"); holdout_dir.mkdir(parents=True,exist_ok=True)
+    manifest_path=holdout_dir/"manifest.json"; holdout_report=holdout_dir/"final_holdout.json"
+    if manifest_path.exists():
+        manifest=json.loads(manifest_path.read_text())
+        hold_start=pd.Timestamp(manifest["holdout_start"]); hold_end=pd.Timestamp(manifest["holdout_end"])
+        embargo_start=pd.Timestamp(manifest["embargo_start"])
+        dev=data.loc[(data.Date<embargo_start)|(data.Date>hold_end)].copy()
+        holdout=data.loc[data.Date.between(hold_start,hold_end)].copy()
+    else:
+        split=split_final_holdout(data,settings)
+        hold_start=pd.Timestamp(split["holdout_start"]); hold_end=pd.Timestamp(split["holdout_dates"][-1])
+        embargo_start=pd.Timestamp(split["embargo_dates"][0])
+        manifest={"holdout_start":hold_start.date().isoformat(),"holdout_end":hold_end.date().isoformat(),
+            "embargo_start":embargo_start.date().isoformat(),"holdout_years":int(split["holdout_years"]),
+            "locked":True,"evaluated_once":False}
+        manifest_path.write_text(json.dumps(manifest,indent=2))
+        dev=data.loc[data.Date.isin(split["development_dates"])].copy()
+        holdout=data.loc[data.Date.isin(split["holdout_dates"])].copy()
+    if dev.empty: raise RuntimeError("No development rows remain after reserving the final holdout")
+    folds=make_walk_forward_splits(dev,settings)
+    tuning=tune_lightgbm(dev,folds,settings)
+    features_list=list(settings["features"]["model_feature_columns"])
+    oos=[]; baseline_oos=[]
+    for fold in folds:
+        tr=dev.loc[dev.Date.isin(fold["train_dates"])]
+        va=dev.loc[dev.Date.isin(fold["validation_dates"])]
+        if tr.label.nunique()<2 or va.empty: continue
+        model=train_lightgbm(tr,settings,tuning["best_params"])
+        raw=model.predict_proba(va[features_list])[:,1]
+        part=va[["Date","Ticker","label","fwd_ret"]].copy()
+        part["raw_probability"]=raw; oos.append(part)
+        baseline_oos.append(build_baseline_predictions(tr,va,settings))
+    if not oos: raise RuntimeError("No out-of-fold predictions available for calibration")
+    oos_frame=pd.concat(oos,ignore_index=True)
+    calibrator=fit_probability_calibrator(oos_frame.label.astype(int),oos_frame.raw_probability,
+        method=settings["model"]["calibration"])
+    challenger=train_lightgbm(dev,settings,tuning["best_params"])
+    calibrated_oos=apply_probability_calibrator(calibrator,oos_frame.raw_probability)
+    oos_metrics=evaluate_rankings(pd.DataFrame({"Date":oos_frame.Date,"Ticker":oos_frame.Ticker,
+        "score":calibrated_oos,"probability":calibrated_oos,"label":oos_frame.label,"fwd_ret":oos_frame.fwd_ret}),
+        int(settings["selection"]["top_n"]))
+    baseline_precision=None
+    if baseline_oos:
+        base=pd.concat(baseline_oos,ignore_index=True)
+        log=base.loc[base.baseline.eq("logistic_regression")]
+        if not log.empty:
+            baseline_precision=evaluate_rankings(log.rename(columns={"score":"score"}),int(settings["selection"]["top_n"]))["precision_at_n"]
+    champion_path=Path("models/champion.joblib"); champion_cal_path=Path("models/champion_calibrator.joblib")
+    metadata_path=Path("models/champion_metadata.json"); champion_exists=champion_path.exists()
+    promoted=False; comparison={"status":"initial_candidate" if not champion_exists else "insufficient_forward_comparison","fold_wins":0}
+    if not champion_exists:
+        promoted=bool(tuning["promotion_eligible"])
+    else:
+        metadata=json.loads(metadata_path.read_text()) if metadata_path.exists() else {}
+        trained_through=pd.Timestamp(metadata.get("trained_through","1900-01-01"))
+        champion=joblib.load(champion_path)
+        champion_wins=0; compared=0
+        for fold in folds:
+            va=dev.loc[dev.Date.isin(fold["validation_dates"]) & (dev.Date>trained_through)]
+            tr=dev.loc[dev.Date.isin(fold["train_dates"])]
+            if va.Date.nunique()<10 or tr.label.nunique()<2: continue
+            challenger_fold=train_lightgbm(tr,settings,tuning["best_params"])
+            cp=challenger_fold.predict_proba(va[features_list])[:,1]
+            hp=champion.predict_proba(va[features_list])[:,1]
+            cm=evaluate_rankings(pd.DataFrame({"Date":va.Date,"Ticker":va.Ticker,"score":cp,
+                "probability":cp,"label":va.label,"fwd_ret":va.fwd_ret}),int(settings["selection"]["top_n"]))
+            hm=evaluate_rankings(pd.DataFrame({"Date":va.Date,"Ticker":va.Ticker,"score":hp,
+                "probability":hp,"label":va.label,"fwd_ret":va.fwd_ret}),int(settings["selection"]["top_n"]))
+            compared+=1; champion_wins+=int(challenger_fold_wins(cm,hm))
+        promoted=bool(tuning["promotion_eligible"] and champion_wins>=2)
+        comparison={"status":"compared" if compared else "no_new_forward_folds",
+            "folds_compared":compared,"fold_wins":champion_wins}
+    model_dir=Path("models"); model_dir.mkdir(exist_ok=True)
+    if promoted:
+        if champion_exists: joblib.dump(joblib.load(champion_path),model_dir/"previous_champion.joblib")
+        joblib.dump(challenger,champion_path); joblib.dump(calibrator,champion_cal_path)
+        trained_through=pd.Timestamp(dev.Date.max()).date().isoformat()
+        metadata={"trained_through":trained_through,"baseline_precision_at_5":baseline_precision,
+            "walk_forward_precision_at_5":oos_metrics["precision_at_n"],"promoted_at":date.today().isoformat(),
+            "promotion_reason":comparison,"holdout_manifest":str(manifest_path)}
+        metadata_path.write_text(json.dumps(metadata,indent=2))
+    else:
+        joblib.dump(challenger,model_dir/"challenger.joblib")
+        joblib.dump(calibrator,model_dir/"challenger_calibrator.joblib")
+    if not holdout_report.exists() and champion_path.exists() and not holdout.empty:
+        active=joblib.load(champion_path); active_cal=joblib.load(champion_cal_path) if champion_cal_path.exists() else calibrator
+        raw=active.predict_proba(holdout[features_list])[:,1]
+        probs=apply_probability_calibrator(active_cal,raw)
+        model_metrics=evaluate_rankings(pd.DataFrame({"Date":holdout.Date,"Ticker":holdout.Ticker,
+            "score":probs,"probability":probs,"label":holdout.label,"fwd_ret":holdout.fwd_ret,
+            "size_category":holdout.get("size_category")}),int(settings["selection"]["top_n"]))
+        baseline_predictions=build_baseline_predictions(dev,holdout,settings)
+        baseline_metrics={}
+        for name,group in baseline_predictions.groupby("baseline"):
+            baseline_metrics[name]=evaluate_rankings(group,int(settings["selection"]["top_n"]))
+        report={"holdout_start":hold_start.date().isoformat(),"holdout_end":hold_end.date().isoformat(),
+            "evaluated_once":True,"model":model_metrics,"baselines":baseline_metrics,
+            "model_excess_precision_vs_baselines":{name:model_metrics["precision_at_n"]-m["precision_at_n"]
+                for name,m in baseline_metrics.items()},
+            "calibration":calibration_report(holdout.label.astype(int),probs)}
+        holdout_report.write_text(json.dumps(report,indent=2,default=str))
+        manifest["evaluated_once"]=True; manifest_path.write_text(json.dumps(manifest,indent=2))
+    summary={"status":"promoted" if promoted else "challenger_shadow_only",
+        "promotion_eligible":bool(tuning["promotion_eligible"]),"comparison":comparison,
+        "walk_forward":oos_metrics,"holdout_evaluated":holdout_report.exists(),
+        "tuning_trials":len(tuning["trials"])}
+    (reports/f"monthly_{date.today():%Y%m%d}.json").write_text(json.dumps(summary,indent=2,default=str))
+    return summary
