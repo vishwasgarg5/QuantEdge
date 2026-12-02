@@ -12,6 +12,10 @@ from quantedge.data.load_price_partitions import load_price_partitions
 from quantedge.data.clean_price_data import clean_price_data
 from quantedge.data.build_data_quality_report import build_data_quality_report
 from quantedge.data.diagnose_price_jumps import diagnose_price_jumps
+from quantedge.data.row_window_quarantine import (
+    build_quarantine_table, write_quarantine_table, quarantine_exclusion_mask,
+)
+from quantedge.data.snapshot_fingerprint import snapshot_fingerprint
 from quantedge.universe.fetch_nifty500_universe import fetch_nifty500_universe
 from quantedge.universe.classify_market_size import classify_market_size
 from quantedge.universe.build_liquidity_history import build_liquidity_history
@@ -87,11 +91,26 @@ def run_daily_pipeline(settings_path="config/settings.yaml") -> dict:
     from quantedge.data.audit_price_quality import audit_price_quality
     threshold = float(settings["cleaning"]["suspicious_move_pct"])
     audited_prices, price_quality = audit_price_quality(prices, threshold)
-    quarantined = set(price_quality["quarantined_tickers"])
     flagged_moves = audited_prices.loc[audited_prices["price_quality_flag"]].copy()
     flagged_moves.to_csv(reports / f"price_quality_flags_{today:%Y%m%d}.csv", index=False)
 
     diagnostics = diagnose_price_jumps(prices, suspicious_move_pct=threshold)
+    # Split-sized jumps remain refresh candidates, not confirmed unexplained events.
+    unexplained_moves = diagnostics.loc[
+        diagnostics["classification"].eq("truly-unexplained")
+    ].copy()
+    quarantine_cfg = settings.get("quarantine", {})
+    quarantine = build_quarantine_table(
+        prices, unexplained_moves,
+        window_sessions=int(quarantine_cfg.get("window_sessions", 20)),
+        escalation_max_windows=int(quarantine_cfg.get("escalation_max_windows", 3)),
+        escalation_max_share=float(quarantine_cfg.get("escalation_max_share", 0.25)),
+    )
+    quarantine_path = reports / "price_quarantine.csv"
+    write_quarantine_table(quarantine, quarantine_path)
+    partition_paths = sorted(Path(root).rglob("part.parquet"))
+    fingerprint = snapshot_fingerprint(prices, partition_paths)
+    _save_json(reports / "price_cache_snapshot.json", fingerprint)
     diagnostics_path = reports / f"price_quality_diagnostics_{today:%Y%m%d}.csv"
     diagnostics.to_csv(diagnostics_path, index=False)
     classification_counts = diagnostics["classification"].value_counts().to_dict() if not diagnostics.empty else {}
@@ -118,7 +137,9 @@ def run_daily_pipeline(settings_path="config/settings.yaml") -> dict:
         f"- Extreme moves in diagnostic: {len(diagnostics)}",
         f"- Corporate-action matches under the current legacy rule: {price_quality['corporate_action_matched_moves']}",
         f"- Current-rule flagged moves: {price_quality['unexplained_moves']}",
-        f"- Current-rule quarantined tickers: {len(quarantined)}",
+        f"- Row-window quarantine intervals: {len(quarantine)}",
+        f"- Quarantined tickers (escalated or windowed): {quarantine['ticker'].nunique() if not quarantine.empty else 0}",
+        f"- Cache snapshot fingerprint: {json.dumps(fingerprint, sort_keys=True)}",
         f"- Diagnostic classifications: {json.dumps(classification_counts, sort_keys=True)}",
         f"- Rows without legacy partition timestamps: {legacy_timestamp_rows}",
         "",
@@ -155,10 +176,7 @@ def run_daily_pipeline(settings_path="config/settings.yaml") -> dict:
         return {"status": "no_new_nifty_bar", "as_of": today.isoformat(),
                 "latest_nifty_session": latest_nifty.isoformat()}
 
-    stocks = cleaned.loc[
-        ~cleaned.Ticker.astype(str).str.startswith("^")
-        & ~cleaned.Ticker.astype(str).isin(quarantined)
-    ].copy()
+    stocks = cleaned.loc[~cleaned.Ticker.astype(str).str.startswith("^")].copy()
     classified = classify_market_size(
         stocks, window=60, large_rank_max=int(settings["universe"]["large_cap_rank_max"]),
         mid_rank_max=int(settings["universe"]["mid_cap_rank_max"]))
@@ -170,6 +188,27 @@ def run_daily_pipeline(settings_path="config/settings.yaml") -> dict:
     latest_audit.to_csv(reports / f"liquidity_{today:%Y%m%d}.csv", index=False)
     market = cleaned.loc[cleaned.Ticker.isin(market_symbols)].copy()
     features = build_features(stocks, market, settings)
+    sessions_by_ticker = {
+        str(ticker): pd.DatetimeIndex(pd.to_datetime(group["Date"]).dropna().dt.normalize().sort_values().unique())
+        for ticker, group in cleaned.groupby("Ticker", sort=False)
+    }
+    latest_mask = features["Date"].eq(features["Date"].max())
+    latest_candidates = features.loc[latest_mask, ["Date", "Ticker"]]
+    feature_lookback = max(
+        [int(x) for x in settings["features"].get("moving_average_windows", [])]
+        + [int(settings["features"].get("high_52w_window", 1))]
+        + [int(settings["features"].get("volatility_window", 1))]
+    )
+    excluded_latest = quarantine_exclusion_mask(
+        latest_candidates, sessions_by_ticker, quarantine,
+        feature_lookback_sessions=feature_lookback,
+        label_horizon_sessions=int(settings["labels"]["horizon_trading_days"]),
+        mode="scoring",
+    )
+    features.loc[latest_candidates.index[excluded_latest], "eligible"] = False
+    exclusion_audit = latest_candidates.loc[excluded_latest].copy()
+    exclusion_audit["reason"] = "feature_lookback_intersects_price_quarantine"
+    exclusion_audit.to_csv(reports / f"scoring_exclusions_{today:%Y%m%d}.csv", index=False)
     model_path = Path("models/champion.joblib")
     calibrator_path = Path("models/champion_calibrator.joblib")
     picks = pd.DataFrame()
@@ -203,4 +242,7 @@ def run_daily_pipeline(settings_path="config/settings.yaml") -> dict:
         "picks": picks.get("Ticker", pd.Series(dtype=str)).tolist(), "drift": drift,
         "price_quality_diagnostics": str(diagnostics_path),
         "price_quality_classifications": classification_counts,
+        "quarantine_intervals": len(quarantine),
+        "scoring_exclusions": int(excluded_latest.sum()),
+        "cache_snapshot_fingerprint": fingerprint,
     }
