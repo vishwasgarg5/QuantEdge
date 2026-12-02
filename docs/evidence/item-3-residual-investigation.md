@@ -21,8 +21,8 @@ This snapshot is internally stable, but it is not byte-identical to the original
 - `KIRLOSENG.NS` contributes 8 windows; several observations repeatedly print exactly ₹32.50, a strong stale/placeholder-price lead requiring independent bhavcopy confirmation.
 - Four securities (GLENMARK, HEG, JBMA, KPIL) show large jumps on 2005-07-28 and near-reversals on 2005-07-29. This synchronized cross-security pattern is a high-priority common-source/history-adjustment lead, not proof of an exchange event.
 - Three securities (ANANTRAJ, ARE&M, GMDCLTD) jump on 2006-12-18; two (CGCL, GPIL) jump on 2024-01-01. These date clusters should be checked against official corporate-action and security-identity records.
-- BAJAJ-AUTO and BAJAJFINSV both jump on 2008-05-26. Review the Bajaj group demerger/restructuring and successor-security treatment; a split/dividend-only classifier cannot explain a demerger.
-- INDIAMART has weekend-dated observations on 2019-10-27 (Sunday) and 2020-11-14 (Saturday). These dates may correspond to special Muhurat sessions; do not label them timezone corruption without checking the official session calendar and bhavcopy.
+- BAJAJ-AUTO and BAJAJFINSV both jump on 2008-05-26; BAJAJFINSV also has a jump on 2008-03-14. Official Bajaj/NSE records confirm a demerger: the scheme's effective date was 20 Feb 2008, the record date was 25 Mar 2008, the ex-entitlement date was 14 Mar 2008, and the resulting BAJAJ-AUTO and BAJAJFINSV securities were listed from 26 May 2008. This is a verified corporate-action lead, but each affected price row still needs matching against official bhavcopy and the correct predecessor/successor security chain before reclassification. Sources: [Bajaj Auto's 23 May 2008 notice](https://legacy.bajajauto.com/press-release/pr_08-may-23.html), [NSE listing notice](https://nsearchives.nseindia.com/content/press/22052008.htm), [Bajaj demerger FAQ](https://www.bajajauto.com/pdf/demerger_news_bajaj%20_auto.pdf).
+- INDIAMART has weekend-dated observations on 2019-10-27 (Sunday) and 2020-11-14 (Saturday). These are confirmed NSE Diwali Muhurat trading sessions, not by themselves timezone corruption. Sources: [NSE 2019 circular](https://nsearchives.nseindia.com/content/circulars/CMTR42403.pdf), [NSE 2020 circular](https://nsearchives.nseindia.com/content/circulars/CMTR46230.pdf). The prices still need to be checked against the relevant official session bhavcopies and corporate-action history.
 
 ## Method limitations found in code review
 
@@ -35,7 +35,7 @@ The current classifier calls a row `stale-partition-mismatch` when either refres
 1. Keep all 50 rows in the unexplained/quarantined population until independently resolved.
 2. Retrieve official NSE daily bhavcopy/security-wise price-volume records for each event date where available; use BSE only where the security's primary listing/source requires it.
 3. Retrieve official issuer/exchange corporate-action notices and map event dates using ISIN and historical security identity, not current ticker alone.
-4. Check the official NSE session calendar for special sessions (especially 2019-10-27 and 2020-11-14).
+4. Check the official NSE session calendar for special sessions (especially 2019-10-27 and 2020-11-14); both dates are now confirmed Muhurat sessions, but the exact INDIAMART prices remain unverified.
 5. Treat `^INDIAVIX` separately: verify against official India VIX historical index data and define a distinct legitimate-volatility-spike policy.
 6. For each row, record source URL/document ID, retrieval timestamp, SHA-256, relevant source excerpt/field, independent close(s), event type, reviewer decision and confidence.
 7. Only after independent evidence is complete, rerun the unchanged 10% acceptance rule. Do not tune thresholds or retroactively relabel events.
