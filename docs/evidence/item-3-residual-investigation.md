@@ -114,3 +114,14 @@ Item 3 remains **not passed**. Price acceptance and quarantine gates remain fals
 - Cross-checked the legacy NSE archive naming convention against an independent downloader implementation: `https://nsearchives.nseindia.com/content/historical/EQUITIES/{YYYY}/{MMM}/cm{DD}{MMM}{YYYY}bhav.csv.zip`, with uppercase three-letter month. For the two 2005 sessions the candidate files are `cm28JUL2005bhav.csv.zip` and `cm29JUL2005bhav.csv.zip` under `/2005/JUL/`. This corroborates the URL pattern only; it does not establish that the files were retrieved or validated.
 - Direct retrieval was attempted through the available web and runtime paths, but the archive endpoint was inaccessible and runtime DNS resolution failed. No ZIP, CSV, official row, or source-file hash was obtained. Accordingly, no row was reclassified and all 50 residual windows remain quarantined.
 - The NSE all-reports page confirms that the current UDiFF bhavcopy format replaced the old CM bhavcopy from 08 July 2024; historical rows before that cutover use the legacy archive family. Do not mix the formats without an explicit schema adapter.
+
+
+### Separate treatment of the seven `^INDIAVIX` residual windows
+
+The `^INDIAVIX` observations must not be evaluated using the equity corporate-action classifier. India VIX is an options-implied volatility index, not a tradable equity price series; NSE describes it as a measure of expected NIFTY volatility over the near term. Its scale and legitimate day-to-day moves require a separate index-series validation policy.
+
+A further identity/time-coverage issue is now established: the three cached `^INDIAVIX` dates in 2008 (2008-04-22, 2008-07-15 and 2008-10-27) predate the introduction of India VIX. The Reserve Bank of India's published report states that NSE introduced India VIX in March 2009. These three pre-inception observations cannot be accepted as genuine India VIX history and must remain quarantined as invalid series coverage pending source-level lineage investigation. Do not silently delete or relabel them.
+
+The other four dates (2009-06-17, 2015-08-24, 2024-08-05 and 2025-04-07) are post-inception. They remain unverified until their official NSE India VIX historical rows are acquired and matched on date and OHLC/close. NSE provides a dedicated Historical Data - India VIX page with date-range selection and CSV download, and defines India VIX as an implied-volatility measure based on NIFTY options. No official daily rows have been retrieved in this investigation, so these four events are not accepted or rejected here.
+
+Sources: [RBI report stating India VIX was introduced in March 2009](https://rbi.org.in/Scripts/AnnualReportPublications.aspx?Id=1229); [NSE Historical Data - India VIX](https://www.nseindia.in/reports-indices-historical-vix); [NSE India VIX methodology overview](https://www.nseindia.com/static/products-services/indices-indiavix-index).
