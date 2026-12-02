@@ -48,3 +48,8 @@ Expanding walk-forward folds split by calendar date, never by row. The embargo i
 ## Model training and calibration (Milestone 5)
 
 The primary model is a shallow, regularized CPU LightGBM classifier. Hyperparameter candidates are sampled reproducibly from the single config file and evaluated only on expanding walk-forward folds. A candidate is marked promotion-eligible only when it wins on at least two folds; otherwise review is required. Probability calibration supports isotonic and Platt methods and is fitted only on out-of-fold predictions. The final three-year holdout is split once by date with a label-maturity embargo and must not be used for tuning. No model edge or holdout result is claimed until real historical data has been ingested and evaluated.
+
+
+## Backtesting (Milestone 6)
+
+Backtests enter at the next session open and exit at close(t+h+1), matching the supervised label definition. Round-trip costs apply brokerage on both sides, STT once, exchange charges and cap-dependent slippage on both sides. Circuit-limited opens are skipped. Each signal day uses a fixed tranche; a new tranche is skipped while all configured tranches remain active, so capital is never reused. This capacity rule is important because the t+11 exit convention can overlap one more session than a simple ten-tranche daily schedule. Benchmark runners compare equal-weight current-universe Nifty 500 constituents, the ^NSEI Nifty 50 index, and seeded random top-5 selections using the same execution engine; historical constituent survivorship bias remains.
