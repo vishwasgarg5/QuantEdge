@@ -192,6 +192,71 @@
       "ticker": "CESC.NS"
     },
     {
+      "date": "2023-12-31",
+      "return_pct": -74.83,
+      "ticker": "CGCL.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 400.0,
+      "ticker": "CHOLAFIN.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -80.26,
+      "ticker": "CHOLAFIN.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 212.5,
+      "ticker": "CONCOR.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -67.82,
+      "ticker": "CONCOR.NS"
+    },
+    {
+      "date": "2007-01-28",
+      "return_pct": 98.73,
+      "ticker": "DABUR.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 400.0,
+      "ticker": "DRREDDY.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -79.33,
+      "ticker": "DRREDDY.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 900.0,
+      "ticker": "EICHERMOT.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -90.05,
+      "ticker": "EICHERMOT.NS"
+    },
+    {
+      "date": "2006-10-16",
+      "return_pct": -80.48,
+      "ticker": "ELECON.NS"
+    },
+    {
+      "date": "2005-07-27",
+      "return_pct": 100.0,
+      "ticker": "ELGIEQUIP.NS"
+    },
+    {
+      "date": "2005-07-28",
+      "return_pct": -49.95,
+      "ticker": "ELGIEQUIP.NS"
+    },
+    {
       "date": "2008-04-21",
       "return_pct": 46.2,
       "ticker": "^INDIAVIX"
@@ -240,8 +305,8 @@
     "Ticker": 0,
     "Volume": 0
   },
-  "row_count": 383784,
+  "row_count": 566589,
   "stale_tickers": [],
-  "tickers": 103,
-  "zero_volume_days": 8761
+  "tickers": 153,
+  "zero_volume_days": 9334
 }
