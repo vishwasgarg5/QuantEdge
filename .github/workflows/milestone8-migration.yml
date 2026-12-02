@@ -1,8 +1,6 @@
 name: QuantEdge Milestone 8 generator
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
