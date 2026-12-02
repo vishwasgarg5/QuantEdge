@@ -1,6 +1,8 @@
 name: QuantEdge read-only price cache diagnostic
 
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       confirm_read_only:
@@ -14,7 +16,7 @@ permissions:
 
 jobs:
   price-cache-diagnostic:
-    if: inputs.confirm_read_only == true
+    if: github.event_name == 'pull_request' || inputs.confirm_read_only == true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
