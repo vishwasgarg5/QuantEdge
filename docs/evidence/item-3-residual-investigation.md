@@ -138,3 +138,24 @@ The owner also supplied the 2015-08-24 row: Open=17.1150, High=30.6525, Low=17.1
 **Disposition:** Treat all four post-inception India VIX residual observations (2009-06-17, 2015-08-24, 2024-08-05, 2025-04-07) as source-trusted for this model-progress workflow, with provenance tier `owner-approved-source`, rather than `independently-verified-NSE-primary`. They may be removed from the unresolved price-anomaly queue only if the downstream audit retains this provenance tier and the original supplied values. Keep the three 2008 pre-inception `^INDIAVIX` rows rejected/quarantined as invalid series coverage; they are not rescued by this trust decision.
 
 This resolves the India VIX source-trust subtask only. It does not resolve the equity residuals, the overall Item 3 acceptance threshold, or authorize training. The next Item 3 investigation priority is the KIRLOSENG equity cluster (2007-10-25 through 2010-06-24), followed by the synchronized July 2005 GLENMARK/HEG/JBMA/KPIL cluster. Keep the fixed 10% unexplained threshold unchanged.
+
+
+## KIRLOSENG identity-history finding — pre-listing observations (2026-12-02)
+
+A material identity mismatch is established by official NSE and issuer records:
+
+- NSE's current security quote reports KIRLOSENG's listing date as **24-Dec-2010** and identifies ISIN **INE146L01010**: https://www.nseindia.in/get-quote/equity/KIRLOSENG/Kirloskar-Oil-Engines-Limited
+- NSE's 23-Dec-2010 press release states that symbol **KIRLOSENG**, series **BE** initially (subsequently EQ), ISIN **INE146L01010**, was listed and admitted to dealings effective **24-Dec-2010**: https://nsearchives.nseindia.com/content/press/23122010.htm
+- NSE's 22-Jun-2010 press release states that trading in symbol **KIRLOSIND**, ISIN **INE250A01039**, recommenced effective **24-Jun-2010** pursuant to the scheme of arrangement: https://nsearchives.nseindia.com/content/press/22062010.htm
+- The issuer's information memorandum says Kirloskar Engines India Limited was incorporated on 12-Jan-2009 and renamed Kirloskar Oil Engines Limited on 02-Jun-2010. It describes the listing of the resulting company's shares: https://www.kirloskaroilengines.com/documents/541738/7b831ade-cb00-ce71-d373-aa0cefb3c8d6
+- The issuer's FY2010-11 annual report says the resulting company's 145,629,285 shares were permitted for listing and trading on BSE/NSE effective 24-Dec-2010: https://stockdiscovery.s3.amazonaws.com/insight/india/6738/Annual%20Report/AR-11.pdf
+
+### Consequence for the residual rows
+
+The residual inventory currently labels these dates as `KIRLOSENG.NS`: 2007-10-25; 2009-05-25; 2009-05-26; 2009-06-26; 2009-06-29; 2009-07-03; 2009-07-06; and 2010-06-24.
+
+**None of those dates can be treated as trading history for the later-listed KIRLOSENG / ISIN INE146L01010 security.** The 2007 and 2009 dates predate both the resulting company's incorporation and its listing. On 2010-06-24, NSE records trading under the distinct symbol/ISIN KIRLOSIND / INE250A01039, not KIRLOSENG / INE146L01010. The scheme involved a demerger and separate security identity; do not splice the predecessor and resulting company price series solely because of business/name continuity.
+
+Disposition: classify these eight residual windows as **security-identity / point-in-time mapping failures**, retain the raw source rows and quarantine them from model features, and repair the historical security master using effective-dated symbol+ISIN records. The official records establish the listing/identity dates, but they do not independently establish the correct daily price values for every row. Do not delete or rewrite the rows until the original vendor mapping and predecessor/successor lineage have been reconciled.
+
+This is a meaningful Item 3 diagnostic resolution for the KIRLOSENG cluster, not a pass of the overall price acceptance gate. The overall 10% unexplained threshold remains unchanged. Next investigate the 28–29 July 2005 GLENMARK/HEG/JBMA/KPIL cluster against the official daily bhavcopies and point-in-time security identities.
