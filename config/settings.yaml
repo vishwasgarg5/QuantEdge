@@ -6,6 +6,7 @@ project:
 data:
   start_date: "2005-01-01"
   batch_size: 50
+  max_initial_backfill_tickers_per_run: 50
   request_pause_seconds: 1.0
   retries: 3
   retry_backoff_seconds: 2.0
@@ -19,7 +20,7 @@ data:
   report_root: reports/data_quality
 
 universe:
-  source_url: "https://www.niftyindices.com/Index constituent"
+  source_url: "https://www.niftyindices.com/Index_Constituent/ind_nifty500list.csv"
   fallback_path: data/universe/nifty500_latest.csv
   snapshot_root: data/universe/snapshots
   series: EQ
@@ -103,5 +104,7 @@ automation:
 
 storage:
   commit_daily_outputs_only: true
+  daily_output_root: data/daily
+  paper_ledger_path: data/paper_trades.csv
   retain_model_versions: 2
   max_file_size_mb: 50
