@@ -31,9 +31,9 @@ jobs:
           files[".github/workflows/daily.yml"] = daily
           files[".github/workflows/keepalive.yml"] = "name: QuantEdge weekly keepalive\n\non:\n  schedule:\n    - cron: '0 12 * * 1'\n  workflow_dispatch:\n\npermissions:\n  contents: write\n\njobs:\n  keepalive:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - uses: actions/checkout@v4\n      - name: Refresh keepalive marker\n        run: |\n          date -u +\"Last automated maintenance: %Y-%m-%dT%H:%M:%SZ\" > .github/keepalive.txt\n          git config user.name \"github-actions[bot]\"\n          git config user.email \"41898282+github-actions[bot]@users.noreply.github.com\"\n          git add .github/keepalive.txt\n          if ! git diff --cached --quiet; then\n            git commit -m \"Maintain QuantEdge scheduled workflow activity\"\n            git push origin HEAD:main\n          fi\n"
           for name, content in files.items():
-          path = Path(name)
-          path.parent.mkdir(parents=True, exist_ok=True)
-          path.write_text(content, encoding="utf-8")
+              path = Path(name)
+              path.parent.mkdir(parents=True, exist_ok=True)
+              path.write_text(content, encoding="utf-8")
           Path(".github/workflows/milestone8-migration.yml").unlink(missing_ok=True)
           
           
