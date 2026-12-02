@@ -43,22 +43,26 @@ def run_daily_pipeline(settings_path="config/settings.yaml") -> dict:
     quality_path=reports/f"quality_{today:%Y%m%d}.json"
     build_data_quality_report(prices,quality_path,as_of=today,
         stale_after_days=int(settings["universe"]["stale_after_days"]))
-    if missing:
-        summary={"status":"initial_backfill_in_progress",
-            "remaining_unseen_tickers":max(0,len(missing)-int(data_cfg["max_initial_backfill_tickers_per_run"])),
-            "updated_tickers":len(updates),"update_errors":sum(x.get("status")=="error" for x in updates)}
-        build_dashboard(settings)
-        return summary
     nifty=prices.loc[prices["Ticker"].eq("^NSEI")].copy()
     if nifty.empty: raise RuntimeError("Nifty index history is missing; cannot establish NSE trading calendar")
     calendar=pd.DatetimeIndex(pd.to_datetime(nifty["Date"]).dropna().sort_values().unique())
     latest_nifty=pd.Timestamp(calendar[-1]).date()
-    if latest_nifty<today:
-        build_dashboard(settings)
-        return {"status":"no_new_nifty_bar","as_of":today.isoformat(),"latest_nifty_session":latest_nifty.isoformat()}
     cleaned,clean_report=clean_price_data(prices,calendar,
         max_fill_days=int(settings["cleaning"]["max_forward_fill_trading_days"]),
         remove_invalid=bool(settings["cleaning"]["remove_invalid_ohlc"]))
+    cleaning_path=reports/f"cleaning_{today:%Y%m%d}.json"
+    cleaning_path.write_text(json.dumps(clean_report,indent=2,default=str),encoding="utf-8")
+    if missing:
+        summary={"status":"initial_backfill_in_progress",
+            "remaining_unseen_tickers":max(0,len(missing)-int(data_cfg["max_initial_backfill_tickers_per_run"])),
+            "updated_tickers":len(updates),"update_errors":sum(x.get("status")=="error" for x in updates),
+            "latest_nifty_session":latest_nifty.isoformat()}
+        build_dashboard(settings)
+        return summary
+    if latest_nifty<today:
+        build_dashboard(settings)
+        return {"status":"no_new_nifty_bar","as_of":today.isoformat(),
+            "latest_nifty_session":latest_nifty.isoformat(),"cleaning_report":str(cleaning_path)}
     stocks=cleaned.loc[~cleaned["Ticker"].astype(str).str.startswith("^")].copy()
     classified=classify_market_size(stocks,window=60,
         large_rank_max=int(settings["universe"]["large_cap_rank_max"]),
@@ -66,6 +70,8 @@ def run_daily_pipeline(settings_path="config/settings.yaml") -> dict:
     keys=["Date","Ticker"]
     stocks=stocks.merge(classified[keys+["size_rank","size_category"]],on=keys,how="left",validate="one_to_one")
     stocks,liquidity_audit=build_liquidity_history(stocks,settings)
+    latest_audit=liquidity_audit.loc[liquidity_audit["Date"].eq(liquidity_audit["Date"].max())]
+    latest_audit.to_csv(reports/f"liquidity_{today:%Y%m%d}.csv",index=False)
     market=cleaned.loc[cleaned["Ticker"].isin(market_symbols)].copy()
     features=build_features(stocks,market,settings)
     model_path=Path("models/champion.joblib"); calibrator_path=Path("models/champion_calibrator.joblib")
