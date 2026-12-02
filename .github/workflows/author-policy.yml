@@ -23,4 +23,4 @@ jobs:
       - name: Enforce split source and generated-output authorship
         run: python scripts/check_commit_author_policy.py
         env:
-          QUANTEDGE_ALLOWED_SOURCE_AUTHOR: vishwasgarg5
+          QUANTEDGE_ALLOWED_SOURCE_AUTHOR: "Vishwas Garg"
