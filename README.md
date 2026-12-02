@@ -60,22 +60,8 @@ Backtests enter at the next session open and exit at close(t+h+1), matching the 
 The daily scorer ranks only eligible, unfilled rows from the latest NSE session and emits top-5 and top-30 CSVs with calibrated probabilities. The paper ledger is idempotent and records entry at the next open and outcome at close(t+h+1), marking picks pending/open until their exit data exists. Rolling drift monitoring compares matured paper precision with a supplied baseline and checks calibration error against the configured limit. Paper tracking never places orders.
 
 
-## Daily automation and dashboard
+## Daily automation and research outputs
 
-The daily GitHub Actions job runs at 17:00 Asia/Kolkata on weekdays. It updates Yahoo Finance history, backfills at most 50 previously unseen constituents per run, skips scoring when no current NSE Nifty bar exists, creates compact top-5/top-30 outputs and updates the paper ledger. Price partitions and model artifacts are stored in the Actions cache rather than committed to git. A static GitHub Pages dashboard is deployed from the daily job, and a weekly keepalive job refreshes a small marker to prevent scheduled workflows from being disabled for inactivity.
+The daily GitHub Actions job updates Yahoo Finance history, skips scoring when no current NSE Nifty bar exists, creates compact top-5/top-30 outputs and updates the paper ledger. The monthly workflow runs the configured retraining pipeline after checking the current Nifty 500 data coverage. A weekly keepalive job refreshes a small marker to prevent scheduled workflows from being disabled for inactivity.
 
-A champion model is required before daily picks can be generated. Monthly champion/challenger retraining is not yet wired into automation; the current workflow does not claim predictive edge. The first full Nifty 500 backfill may require multiple weekday runs and Yahoo Finance can throttle requests. Historical data is based on current constituents and therefore has survivorship bias.
-
-
-## Daily automation and dashboard
-
-The daily GitHub Actions job runs at 17:00 Asia/Kolkata on weekdays. It updates Yahoo Finance history, backfills at most 50 previously unseen constituents per run, skips scoring when no current NSE Nifty bar exists, creates compact top-5/top-30 outputs and updates the paper ledger. Price partitions and model artifacts are stored in the Actions cache rather than committed to git. A static GitHub Pages dashboard is deployed from the daily job, and a weekly keepalive job refreshes a small marker to prevent scheduled workflows from being disabled for inactivity.
-
-A champion model is required before daily picks can be generated. Monthly champion/challenger retraining is not yet wired into automation; the current workflow does not claim predictive edge. The first full Nifty 500 backfill may require multiple weekday runs and Yahoo Finance can throttle requests. Historical data is based on current constituents and therefore has survivorship bias.
-
-
-## Daily automation and dashboard
-
-The daily GitHub Actions job runs at 17:00 Asia/Kolkata on weekdays. It updates Yahoo Finance history, backfills at most 50 previously unseen constituents per run, skips scoring when no current NSE Nifty bar exists, creates compact top-5/top-30 outputs and updates the paper ledger. Price partitions and model artifacts are stored in the Actions cache rather than committed to git. A static GitHub Pages dashboard is deployed from the daily job, and a weekly keepalive job refreshes a small marker to prevent scheduled workflows from being disabled for inactivity.
-
-A champion model is required before daily picks can be generated. Monthly champion/challenger retraining is not yet wired into automation; the current workflow does not claim predictive edge. The first full Nifty 500 backfill may require multiple weekday runs and Yahoo Finance can throttle requests. Historical data is based on current constituents and therefore has survivorship bias.
+The GitHub Pages dashboard has been removed. Research functionality remains available through committed picks, rankings, paper ledger, data-quality reports, model evaluation artifacts and monitoring outputs. A champion model is required before daily picks can be generated. The project remains paper-trading only and does not claim predictive edge. The first full Nifty 500 backfill may require multiple runs and Yahoo Finance can throttle requests. Historical data is based on current constituents and therefore has survivorship bias.

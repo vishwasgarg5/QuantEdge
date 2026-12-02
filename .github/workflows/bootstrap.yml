@@ -1,6 +1,5 @@
 name: QuantEdge CI, daily research and keepalive
 # Daily ingestion runs only on the scheduled time or an explicit [run-daily] maintenance commit.
-# Cache persistence is independent of the optional Pages deployment.
 # Continue the initial Nifty 500 backfill in bounded daily batches.
 
 on:
@@ -42,8 +41,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write
-      pages: write
-      id-token: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -88,29 +85,6 @@ jobs:
             data/cache
             models
           key: quantedge-state-${{ github.run_id }}
-      - name: Upload dashboard
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: docs
-
-  deploy-pages:
-    needs: daily
-    continue-on-error: true
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-      - name: Deploy dashboard
-        id: deployment
-        uses: actions/deploy-pages@v4
-
   monthly-retrain:
     if: github.event_name == 'schedule' && github.event.schedule == '0 1 2 * *'
     runs-on: ubuntu-latest
@@ -165,8 +139,7 @@ jobs:
           PYTHONPATH: src
         run: |
           python -m quantedge.pipeline.cli retrain
-          python -m quantedge.pipeline.cli dashboard
-      - name: Commit model reports and dashboard
+      - name: Commit model reports
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
