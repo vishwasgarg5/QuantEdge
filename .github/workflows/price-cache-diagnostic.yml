@@ -25,7 +25,7 @@ jobs:
       - name: Checkout selected ref
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 1
 
       - name: Set up Python
@@ -42,7 +42,7 @@ jobs:
             data/universe
             data/cache
             models
-          key: quantedge-diagnostic-never-save-\${{ github.run_id }}
+          key: quantedge-diagnostic-never-save-${{ github.run_id }}
           restore-keys: |
             quantedge-state-
             quantedge-monthly-
@@ -53,7 +53,7 @@ jobs:
       - name: Audit every jump in restored cache
         env:
           PYTHONPATH: src
-          CACHE_HIT: \${{ steps.cache.outputs.cache-hit }}
+          CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
         run: |
           python - <<'PY'
           import json
@@ -141,7 +141,7 @@ jobs:
       - name: Upload diagnostic reports
         uses: actions/upload-artifact@v4
         with:
-          name: quantedge-read-only-price-diagnostic-\${{ github.run_id }}
+          name: quantedge-read-only-price-diagnostic-${{ github.run_id }}
           path: outputs/reports/
           if-no-files-found: error
           retention-days: 30
