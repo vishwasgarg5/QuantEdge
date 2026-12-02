@@ -96,10 +96,10 @@ def run_daily_pipeline(settings_path="config/settings.yaml") -> dict:
     diagnostics.to_csv(diagnostics_path, index=False)
     classification_counts = diagnostics["classification"].value_counts().to_dict() if not diagnostics.empty else {}
     legacy_timestamp_rows = int(
-        diagnostics["partition_timestamp_status"].eq("legacy_timestamp_unavailable").sum()
+        diagnostics["row_fetch_timestamp_status"].eq("legacy_row_fetch_timestamp_unavailable").sum()
     ) if not diagnostics.empty else 0
     diagnostic_lines = [
-        "| Date | Ticker | Return | Nearest action | Partition timestamps | Classification |",
+        "| Date | Ticker | Return | Nearest action | Row fetch provenance | Classification |",
         "|---|---|---:|---|---|---|",
     ]
     for item in diagnostics.itertuples(index=False):
@@ -108,7 +108,7 @@ def run_daily_pipeline(settings_path="config/settings.yaml") -> dict:
             action = f"{item.nearest_action_type} {pd.Timestamp(item.nearest_action_date).date()} ({item.nearest_action_value})"
         diagnostic_lines.append(
             f"| {pd.Timestamp(item.Date).date()} | {item.Ticker} | {item.raw_return_pct:.2f}% | "
-            f"{action} | {item.partition_timestamp_status} | {item.classification} |"
+            f"{action} | {item.row_fetch_timestamp_status} | {item.classification} |"
         )
     report_text = "\n".join([
         "# QuantEdge price-quality diagnostic",
