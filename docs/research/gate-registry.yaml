@@ -1,0 +1,55 @@
+version: 1
+policy:
+  gate_values_are_claims_not_evidence: true
+  ci_green_alone_is_sufficient: false
+  set_true_only_when_validation_passes_and_artifact_exists: true
+  preserve_pre_registered_thresholds: true
+
+gates:
+  holdout_isolation_verified:
+    setting: config/settings.yaml#research_gates.holdout_isolation_verified
+    configured_value: true
+    verification_status: provisional_unverified
+    validation_command: "python -m pytest tests/test_holdout_isolation.py -q"
+    evidence_artifacts:
+      - reports/holdout/manifest.json
+      - reports/holdout/holdout_result.json
+    evidence_note: "The test file covers embargo and write-once behavior; the required committed holdout artifacts must be checked for existence, provenance and consistency before this gate is accepted."
+
+  price_reconciliation_verified:
+    setting: config/settings.yaml#research_gates.price_reconciliation_verified
+    configured_value: true
+    verification_status: provisional_unverified
+    validation_command: "python -m pytest tests/test_price_reconciliation.py -q"
+    evidence_artifacts:
+      - docs/evidence/item-2-price-reconciliation.md
+      - "GitHub Actions artifact 15614606112 from run 46897119357"
+    evidence_note: "The evidence document records a same-snapshot diagnostic. The test command is a required independent regression suite and must exist and pass before the gate is verified. Reconciliation verification does not imply data acceptance."
+
+  price_acceptance_rule_verified:
+    setting: config/settings.yaml#research_gates.price_acceptance_rule_verified
+    configured_value: false
+    verification_status: blocked
+    validation_command: "python -m pytest tests/test_price_acceptance_rule.py -q"
+    evidence_artifacts:
+      - docs/evidence/item-2-price-reconciliation.md
+      - docs/evidence/item-3-primary-source-acquisition-log.md
+      - reports/data_quality/price_acceptance.json
+    acceptance_rule: "Unexplained windows must be no more than 10% of the pre-registered comparison population."
+    evidence_note: "The latest Item 2 report records 33 unexplained out of 128 (25.78125%), above the unchanged 10% threshold. Official NSE primary-file acquisition is incomplete. This gate must remain false."
+
+  row_window_quarantine_verified:
+    setting: config/settings.yaml#research_gates.row_window_quarantine_verified
+    configured_value: false
+    verification_status: blocked
+    validation_command: "python -m pytest tests/test_row_window_quarantine.py -q"
+    evidence_artifacts:
+      - reports/data_quality/row_window_exclusions.json
+      - reports/data_quality/row_window_quarantine_validation.json
+    evidence_note: "Current daily and monthly pipelines exclude whole tickers. Row/window quarantine and feature/label-window propagation have not been verified."
+
+change_control:
+  - "Never change a gate to true solely because CI passes."
+  - "A gate can be marked verified only when its exact validation command passes and every required evidence artifact exists and is reviewed."
+  - "If evidence is missing, stale, incomplete or contradictory, leave the gate false or report an existing true value as provisional_unverified."
+  - "Do not weaken the 10% unexplained-window threshold or holdout isolation."
